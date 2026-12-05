@@ -16,14 +16,12 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install fastapi uvicorn pydantic numpy "opencv-python-headless<4.12" onnxruntime
 ```
 
-## 恢复模型文件
+## 准备模型
 
-模型权重以 4 MB 分片提交在 `guandan-nn/models/parts/` 和 `guandan-yolov8/artifacts/parts/`。
-第一次运行前执行：
+两个模型是上游原文件，未随仓库托管，请按根目录 `README.md` 的表格下载并放到：
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .ssemble-models.ps1
-```
+- `guandan-nn/models/top10_selector_v3_online.pt`
+- `../guandan-yolov8/artifacts/card_model.onnx`
 
 ## 启动
 
@@ -56,14 +54,6 @@ APK 地址改成 `http://<电脑局域网IP>:8011`，并允许防火墙放行 80
 2. 回到游戏，悬浮窗点「扫描」识别手牌，或「记牌」手动录入起手牌、级牌、公开出牌；
 3. 轮到你时点「推荐」，显示 3 手候选及名次期望分、粗略胜率。
 
-## 限制
+## 限制与许可
 
-- 识别模型基于《天天爱掼蛋》界面截图训练，换游戏可能要重新标注；识别结果应人工核对。
-- 真实对局看不到其他三家剩牌时，程序用公开出牌推测未知手牌，结果是估计值，不是必胜证明。
-- 若游戏启用安全截屏（`FLAG_SECURE`），录屏会是黑屏，无法识别。
-
-## 许可
-
-`guandan-nn/src/guandan` 为 Apache-2.0（见其 LICENSE、NOTICE）。识别模型基于
-Ultralytics YOLOv8（AGPL-3.0），并使用了游戏截图作为训练数据，第三方权利未授予，
-请勿公开再分发模型文件或游戏素材。
+见仓库根目录 `README.md`。
