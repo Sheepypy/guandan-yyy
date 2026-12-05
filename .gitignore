@@ -1,3 +1,5 @@
 guandan-nn/models/*.pt
+guandan-nn/models/parts/*.pt
 guandan-yolov8/artifacts/*.onnx
+guandan-yolov8/artifacts/parts/*.onnx
 *.apk

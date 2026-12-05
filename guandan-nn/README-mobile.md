@@ -16,6 +16,15 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install fastapi uvicorn pydantic numpy "opencv-python-headless<4.12" onnxruntime
 ```
 
+## 恢复模型文件
+
+模型权重以 4 MB 分片提交在 `guandan-nn/models/parts/` 和 `guandan-yolov8/artifacts/parts/`。
+第一次运行前执行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .ssemble-models.ps1
+```
+
 ## 启动
 
 ```powershell
