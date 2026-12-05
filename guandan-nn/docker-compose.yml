@@ -1,0 +1,20 @@
+services:
+  guandan-nn:
+    build:
+      context: .
+      args:
+        BASE_PREFIX: ${BASE_PREFIX:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: guandan-nn:latest
+    container_name: guandan-nn
+    ports:
+      - "7995:7995"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 7995
+      FRONT_DIST: /app/front/dist
+      DANKS_DEVICE: cpu
+      DANKS_TORCH_THREADS: ${DANKS_TORCH_THREADS:-2}
+    restart: unless-stopped

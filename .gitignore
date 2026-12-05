@@ -1,0 +1,3 @@
+guandan-nn/models/*.pt
+guandan-yolov8/artifacts/*.onnx
+*.apk

@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.6
+numpy>=1.26,<2
+opencv-python-headless<4.12
+onnxruntime>=1.17
+torch>=2.2
