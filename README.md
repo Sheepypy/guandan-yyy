@@ -1,6 +1,6 @@
 # guandan-yyy · 掼蛋牌桌助手
 
-手机悬浮窗读取牌桌画面，电脑端识别牌面并按「我方双上优先」的名次分值给出前 3 手推荐。
+项目包括 Android 牌桌助手、电脑端采集监控和浏览器掼蛋对局。手机悬浮窗在开局和出牌轮次截取画面，电脑端监控页展示截图、识别结果与记牌记录。后端也提供 DanKS 出牌推荐接口，按下表评估名次。
 
 | 最终名次 | 期望分 |
 |---|---:|
@@ -14,17 +14,24 @@
 ## 目录
 
 ```
-guandan-nn/           电脑端服务（规则引擎 + 出牌模型 + 手机接口）
-guandan-yolov8/       牌面识别（只保留推理代码）
-android-assistant/    手机 App 源码
+guandan-nn/           后端、规则引擎、出牌推荐和采集监控
+guandan-nn/front/     Vue 网页对局界面
+guandan-yolov8/       牌面定位、识别、训练和评测脚本
+android-assistant/    Android 截图悬浮窗
+dataset-capture/     采集工具、标注、评测结果和第 3 局测试截图
+docs/                三份 Codex 会话记录
 ```
 
 ## 快速开始
 
-1. 安装 `guandan-nn` 依赖，按 `guandan-nn/README-mobile.md` 准备模型并启动服务；
-2. 手机安装 Release 里的 `zhuoshou-assistant.apk`（或自行编译 `android-assistant`）；
-3. USB 连接执行 `adb reverse tcp:8013 tcp:8011`，App 地址填 `http://127.0.0.1:8013`；
-4. 回到游戏 → 悬浮窗「扫描」→「推荐」。
+1. 在 `guandan-nn` 下创建 Python 虚拟环境 `.venv`，安装 `requirements-mobile.txt` 中的依赖。
+2. 在 Windows 上运行 `guandan-nn/start-monitor.bat` 启动后端和采集监控页。默认从 8011 端口开始查找可用端口，以脚本输出为准。
+3. 安装并打开 Android 助手，通过 USB 运行 `adb reverse tcp:8013 tcp:8011`。如果脚本使用其他端口，替换命令最后的端口。App 地址填写 `http://127.0.0.1:8013`，并允许悬浮窗与录屏权限。
+4. 发完牌后点「开局」，每次轮到自己时点「出牌」。在监控页查看对应截图和识别记录。
+
+网页对局需要 Node.js。在 `guandan-nn/front` 执行 `npm ci` 后，运行 `guandan-nn/start.bat`，访问 `http://127.0.0.1:5173/`。
+
+人工采集由 `dataset-capture/run_manual_capture_ui.bat` 启动。发牌前点「开始新局」，发牌后点「开始采集」，结算后点「结束采集」。公开测试样本见 [第 3 局](dataset-capture/test/game_0003)。
 
 ## 上游项目与来源
 
@@ -40,7 +47,7 @@ android-assistant/    手机 App 源码
 
 ## 模型文件
 
-两个模型是**上游原文件，未做修改**，仓库不重复托管，请从上游下载后放到指定位置：
+仓库包含以下两个上游模型，以及 `guandan-yolov8/artifacts/` 下的开局识别字形模型。
 
 | 文件 | 放置路径 | SHA-256 |
 |---|---|---|

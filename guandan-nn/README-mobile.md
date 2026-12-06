@@ -18,7 +18,7 @@ pip install -r requirements-mobile.txt
 
 ## 准备模型
 
-两个模型是上游原文件，未随仓库托管，请按根目录 `README.md` 的表格下载并放到：
+两个模型随仓库提供，可按根目录 `README.md` 的表格核对：
 
 - `guandan-nn/models/top10_selector_v3_online.pt`
 - `../guandan-yolov8/artifacts/card_model.onnx`
@@ -51,8 +51,8 @@ APK 地址改成 `http://<电脑局域网IP>:8011`，并允许防火墙放行 80
 ## 使用
 
 1. 安装 APK，允许「悬浮窗」和「录屏」；
-2. 回到游戏，悬浮窗点「扫描」识别手牌，或「记牌」手动录入起手牌、级牌、公开出牌；
-3. 轮到你时点「推荐」，显示 3 手候选及名次期望分、粗略胜率。
+2. 回到游戏，发牌后点悬浮窗「开局」，每次轮到自己时点「出牌」；
+3. 打开 `/capture-monitor` 查看截图、识别和记牌记录。Windows 也可直接运行 `start-monitor.bat` 打开监控页。
 
 ## 限制与许可
 

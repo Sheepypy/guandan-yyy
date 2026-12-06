@@ -31,7 +31,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.List;
+import org.json.JSONArray;
 
 import org.json.JSONObject;
 
@@ -54,6 +54,8 @@ public final class CaptureService extends Service {
     private final ExecutorService localWorker = Executors.newSingleThreadExecutor();
     private LocalCardDetector localDetector;
     private TextView localStatus;
+    private TextView localDetails;
+    private boolean hasLocalOpening;
     private WindowManager window;
     private MediaProjection projection;
     private VirtualDisplay display;
@@ -163,8 +165,15 @@ public final class CaptureService extends Service {
         panel.addView(actions);
         localStatus = new TextView(this);
         localStatus.setTextSize(11);
-        localStatus.setText("端侧开局识别：待采集");
+        localStatus.setText("手机记牌 · 待开局");
         panel.addView(localStatus);
+        localDetails = new TextView(this);
+        localDetails.setTextSize(11);
+        localDetails.setVisibility(View.GONE);
+        panel.addView(localDetails);
+        localStatus.setOnClickListener(v -> localDetails.setVisibility(
+                localDetails.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        installDragTouch(localStatus);
 
         placement = new WindowManager.LayoutParams(dp(208), -2, OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
@@ -248,7 +257,7 @@ public final class CaptureService extends Service {
     private void scan(boolean newGame) {
         long clickedAt = SystemClock.elapsedRealtime();
         if (busy) return;
-        if (!newGame && game == null) {
+        if (!newGame && !hasLocalOpening) {
             Log.w("CardCapture", "Start a game before capturing a turn");
             return;
         }
@@ -314,7 +323,6 @@ public final class CaptureService extends Service {
                     throw new IOException("截图编码失败");
                 }
                 jpeg = bytes.toByteArray();
-                if (capture.newGame) inspectLocalOpening(image.copy(Bitmap.Config.ARGB_8888, false));
                 Log.i("CardCapture", "Valid frame in " + frameReadyMs
                         + " ms, surfaceReconnected=" + capture.recovered);
             } finally {
@@ -322,36 +330,86 @@ public final class CaptureService extends Service {
                 padded.recycle();
             }
             finishWaiting(capture);
-            String captureGame = capture.newGame ? null : game;
-            String path = "/api/mobile/captures" + (captureGame == null ? "" : "?game=" + captureGame);
-            request(path, jpeg, capture.clickedAt, captureGame);
+            inspectLocal(jpeg, capture.newGame);
+            request(jpeg, capture.clickedAt, capture.newGame);
         } catch (Exception error) {
             if (capture != null) captureFailed(capture, error);
             else Log.w("CardCapture", "Unable to drain preview frame", error);
         }
     }
 
-    private void inspectLocalOpening(Bitmap bitmap) {
-        if (bitmap == null) return;
-        localStatus.setText("正在手机上识别开局…");
+    private void inspectLocal(byte[] jpeg, boolean opening) {
+        if (opening) hasLocalOpening = false;
+        localStatus.setText("手机正在识别…");
         localWorker.execute(() -> {
             long startedAt = SystemClock.elapsedRealtime();
-            String status;
             try {
                 if (localDetector == null) localDetector = new LocalCardDetector(getApplicationContext());
-                List<String> hand = localDetector.readHand(bitmap);
+                JSONObject result = new JSONObject(localDetector.capture(jpeg, opening));
                 long elapsed = SystemClock.elapsedRealtime() - startedAt;
-                Log.i("CardCapture", "Device opening: " + hand + ", elapsedMs=" + elapsed);
-                status = "端侧开局 " + hand.size() + "/27 · " + elapsed + " ms";
-            } catch (Exception error) {
-                Log.w("CardCapture", "Device opening recognition failed", error);
-                status = "端侧开局识别失败";
-            } finally {
-                bitmap.recycle();
+                ui.post(() -> {
+                    busy = false;
+                    if (panel == null) return;
+                    JSONObject tracking = result.optJSONObject("tracking");
+                    if (opening) hasLocalOpening = tracking != null && tracking.optBoolean("initialized");
+                    showLocalTracking(result, tracking, elapsed);
+                });
+            } catch (Exception | LinkageError error) {
+                Log.w("CardCapture", "Device recognition failed", error);
+                ui.post(() -> {
+                    busy = false;
+                    if (panel != null) localStatus.setText("手机识别失败 · 请查看日志");
+                });
             }
-            String text = status;
-            ui.post(() -> { if (panel != null) localStatus.setText(text); });
         });
+    }
+
+    private void showLocalTracking(JSONObject result, JSONObject tracking, long elapsed) {
+        String status = result.optString("status");
+        if (tracking == null || !tracking.optBoolean("initialized")) {
+            localStatus.setText(status + " · " + elapsed + " ms");
+            localDetails.setText("");
+            return;
+        }
+        String level = rankLabel(tracking.optString("level"));
+        localStatus.setText("级 " + level + " · 未见 " + tracking.optInt("unseen_total")
+                + " 张 · " + elapsed + " ms");
+        JSONObject unseen = tracking.optJSONObject("unseen");
+        StringBuilder details = new StringBuilder();
+        for (char rank : "AKQJT98765432".toCharArray()) {
+            int total = 0;
+            for (char suit : "SHCD".toCharArray()) total += unseen.optInt("" + suit + rank);
+            details.append(rankLabel(String.valueOf(rank))).append(':').append(total).append("  ");
+        }
+        details.append("大王:").append(unseen.optInt("HR"))
+                .append(" 小王:").append(unseen.optInt("SB"));
+        JSONObject history = tracking.optJSONObject("history");
+        String[] seats = {"self", "right", "opposite", "left"};
+        String[] names = {"自己", "右家", "对家", "左家"};
+        for (int i = 0; i < seats.length; i++) {
+            JSONArray events = history.optJSONArray(seats[i]);
+            if (events == null || events.length() == 0) continue;
+            JSONObject event = events.optJSONObject(events.length() - 1);
+            details.append("\n").append(names[i]).append(" · ").append(event.optInt("turn")).append("轮 ");
+            JSONArray cards = event.optJSONArray("cards");
+            if (cards != null && cards.length() > 0) {
+                for (int j = 0; j < cards.length(); j++) details.append(cardLabel(cards.optString(j, ""))).append(' ');
+            } else {
+                String state = event.optString("status");
+                details.append(state.equals("pass") ? "不出" : state.equals("pending") ? "待确认" : "未知");
+            }
+        }
+        localDetails.setText(details);
+    }
+
+    private static String rankLabel(String rank) { return rank.equals("T") ? "10" : rank; }
+
+    private static String cardLabel(String card) {
+        if (card.equals("HR")) return "大王";
+        if (card.equals("SB")) return "小王";
+        if (card.length() != 2) return "?";
+        int suit = "SHCD".indexOf(card.charAt(0));
+        return suit < 0 ? "?" : "♠♥♣♦".substring(suit, suit + 1) + rankLabel(card.substring(1));
     }
 
     private void finishWaiting(PendingCapture capture) {
@@ -364,9 +422,8 @@ public final class CaptureService extends Service {
         finishWaiting(capture);
         busy = false;
         Log.w("CardCapture", "Capture failed", error);
-        String failedGame = capture.newGame ? null : game;
         long elapsedMs = SystemClock.elapsedRealtime() - capture.clickedAt;
-        worker.execute(() -> reportFailure(failedGame, "screenshot", elapsedMs, error));
+        worker.execute(() -> reportFailure(capture.newGame ? null : game, "screenshot", elapsedMs, error));
     }
 
     private static boolean isMostlyBlack(Bitmap image) {
@@ -381,13 +438,17 @@ public final class CaptureService extends Service {
         return black >= 108;
     }
 
-    private void request(String path, byte[] body, long clickedAt, String captureGame) {
+    private void request(byte[] body, long clickedAt, boolean opening) {
         worker.execute(() -> {
+            if (opening) game = null;
+            String captureGame = game;
+            if (!opening && captureGame == null) return;
+            String path = "/api/mobile/captures" + (opening ? "" : "?game=" + captureGame);
             HttpURLConnection link = null;
             try {
                 link = (HttpURLConnection) new URL(origin + path).openConnection();
                 link.setConnectTimeout(4000);
-                link.setReadTimeout(60000);
+                link.setReadTimeout(5000);
                 link.setRequestMethod("POST");
                 link.setRequestProperty("Content-Type", "image/jpeg");
                 link.setDoOutput(true);
@@ -402,21 +463,11 @@ public final class CaptureService extends Service {
                 }
                 if (!ok) throw new IOException(reply.optString("detail", "请求失败"));
                 Log.i("CardCapture", "Save acknowledged in " + elapsedMs + " ms, path=" + reply.optString("path"));
-                ui.post(() -> {
-                    busy = false;
-                    if (panel == null) return;
-                    setOverlaysVisible(true);
-                    game = reply.optString("game");
-                });
+                game = reply.optString("game");
                 reportTiming(reply, elapsedMs);
             } catch (Exception error) {
                 long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
-                ui.post(() -> {
-                    busy = false;
-                    if (panel == null) return;
-                    setOverlaysVisible(true);
-                    Log.w("CardCapture", "Capture failed", error);
-                });
+                Log.w("CardCapture", "Monitor upload failed", error);
                 if (link != null) link.disconnect();
                 reportFailure(captureGame, "save", elapsedMs, error);
             } finally { if (link != null) link.disconnect(); }

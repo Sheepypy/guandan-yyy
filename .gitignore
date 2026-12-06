@@ -6,3 +6,7 @@ guandan-yolov8/artifacts/parts/*.onnx
 guandan-nn/mobile-captures/
 __pycache__/
 *.py[cod]
+/screenshots/
+/dataset-capture/train/
+/dataset-capture/test/*
+!/dataset-capture/test/game_0003/
