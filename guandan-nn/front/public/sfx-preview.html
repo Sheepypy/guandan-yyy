@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>语音 / 音效试听</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 26px 18px 48px;
+      background: radial-gradient(120% 90% at 50% 0%, #1f5b3a 0%, #0d3521 60%, #071e13 100%);
+      color: #eafaf1; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center; gap: 18px;
+    }
+    h1 { margin: 0; font-size: 21px; letter-spacing: 1px; }
+    p.hint { margin: 0; font-size: 12px; color: #9fd6b8; text-align: center; line-height: 1.7; max-width: 720px; }
+    section { width: min(880px, 100%); display: flex; flex-direction: column; gap: 9px; }
+    h2 { margin: 4px 0 0; font-size: 12px; color: #8fd3b0; font-weight: 600; letter-spacing: 1px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+    button.sfx {
+      padding: 11px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
+      background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+      color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left;
+      transition: transform .07s ease, background .15s ease;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    button.sfx small { font-weight: 400; font-size: 10px; opacity: .5; }
+    button.sfx:hover { background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.08)); }
+    button.sfx:active { transform: scale(.95); }
+    button.sfx.boom { background: linear-gradient(180deg, #b93b2c, #7d2318); border-color: #ff7b63; }
+    button.sfx.gold { background: linear-gradient(180deg, #c79a1c, #8e640a); border-color: #ffd465; }
+    button.sfx.cool { background: linear-gradient(180deg, #3f4a56, #262e37); border-color: #90a4b8; }
+    .bar { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #b7e7cd; }
+    input[type=range] { width: 170px; accent-color: #4ade80; }
+    #log { font-size: 12px; color: #7fc9a1; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <h1>牌桌语音 / 音效试听</h1>
+  <p class="hint">
+    真人中文语音包（对 A、要不起、炸弹、报单…）+ 甩牌/爆炸/输赢音效。<br />
+    素材来自开源斗地主项目 palemoky/fight-the-landlord（GPL-3.0），游戏内由 WebAudio 解码播放。
+  </p>
+
+  <section>
+    <h2>出牌报牌</h2>
+    <div class="grid" id="g-play"></div>
+  </section>
+
+  <section>
+    <h2>过牌 / 互动 / 报单</h2>
+    <div class="grid" id="g-talk"></div>
+  </section>
+
+  <section>
+    <h2>音效</h2>
+    <div class="grid" id="g-sfx"></div>
+  </section>
+
+  <div class="bar">
+    <span>音量</span>
+    <input id="vol" type="range" min="0" max="100" value="90" />
+    <span id="volLabel">90%</span>
+  </div>
+  <div id="log"></div>
+
+  <script>
+    const groups = {
+      'g-play': [
+        ['single_3', '单张 3'], ['single_A', '单张 A'], ['pair_A', '对 A'], ['trio_K', '三张 K'],
+        ['type_straight', '顺子'], ['type_pairstraight', '连对'], ['type_trio_single', '三带一'],
+        ['type_plane', '飞机'], ['type_bomb', '炸弹', 'boom'],
+      ],
+      'g-talk': [
+        ['pass_buyao', '要不起'], ['pass_guo', '过'], ['beat', '大你'], ['beat_bigger', '大你（加强）'],
+        ['last1', '报单 1', 'gold'], ['last2', '报单 2', 'gold'],
+      ],
+      'g-sfx': [
+        ['play', '甩牌'], ['bomb', '爆炸', 'boom'], ['deal', '发牌'], ['turn', '轮到你'],
+        ['warning', '警告'], ['win', '胜利', 'gold'], ['lose', '失败', 'cool'],
+      ],
+    };
+
+    const vol = document.getElementById('vol');
+    const log = document.getElementById('log');
+    let current = null;
+
+    const play = (name) => {
+      if (current) { current.pause(); }
+      const a = new Audio(`/sfx/${name}.mp3`);
+      a.volume = Number(vol.value) / 100;
+      a.play().then(() => { log.textContent = `播放：${name}`; }).catch((e) => { log.textContent = `播放失败：${e.message}`; });
+      current = a;
+    };
+
+    Object.entries(groups).forEach(([id, list]) => {
+      const box = document.getElementById(id);
+      list.forEach(([name, title, cls]) => {
+        const b = document.createElement('button');
+        b.className = 'sfx ' + (cls || '');
+        b.innerHTML = `${title}<small>${name}.mp3</small>`;
+        b.onclick = () => play(name);
+        box.appendChild(b);
+      });
+    });
+
+    vol.oninput = () => {
+      document.getElementById('volLabel').textContent = `${vol.value}%`;
+      if (current) current.volume = Number(vol.value) / 100;
+    };
+  </script>
+</body>
+</html>

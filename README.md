@@ -32,7 +32,7 @@ android-assistant/    手机 App 源码
 
 | 用途 | 上游仓库 | 许可 |
 |---|---|---|
-| 规则引擎、Actor-Critic 训练与对局环境 | https://github.com/747505972/guandan | 见仓库说明 |
+| 规则引擎、Actor-Critic 训练与对局环境 | https://github.com/746505972/guandan | 见仓库说明 |
 | 牌桌界面、推荐接口、DanKS 权重（本仓库服务端的基础） | https://github.com/kakajun/guandan-nn | `src/guandan` 为 Apache-2.0，见 `src/guandan/LICENSE`、`NOTICE` |
 | 牌面识别模型训练与导出 | https://github.com/Mohamed7415/guandan-yolov8 | 模型基于 Ultralytics YOLOv8（AGPL-3.0），训练图片来自游戏截图 |
 | 出牌模型发布 | https://github.com/Lloomverse/DanKS-Train | Apache-2.0 |
