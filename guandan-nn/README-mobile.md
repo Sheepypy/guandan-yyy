@@ -13,7 +13,7 @@
 
 ```powershell
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install fastapi uvicorn pydantic numpy "opencv-python-headless<4.12" onnxruntime
+pip install -r requirements-mobile.txt
 ```
 
 ## 准备模型

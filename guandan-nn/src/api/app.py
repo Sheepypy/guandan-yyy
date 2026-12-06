@@ -17,6 +17,7 @@ from .model_policy import MODEL_NAME, get_model_policy
 from .session import SessionManager
 from .ai import AiPolicy
 from .mobile_assist import router as mobile_router
+from .capture_monitor import router as capture_router
 from .rank_rollout import RANK_SCORE_MODEL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,7 +128,10 @@ def _get(game_id: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+app.include_router(capture_router)
 app.include_router(mobile_router, prefix="/api/mobile")
+# Older Android builds send scan and score requests without the API prefix.
+app.include_router(mobile_router, include_in_schema=False)
 
 
 # 单容器部署时由 FastAPI 一并托管构建好的前端；本地开发仍走 Vite dev server。

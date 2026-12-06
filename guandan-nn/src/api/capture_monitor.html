@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掼蛋牌局监控</title>
+<style>
+  :root { color-scheme: light; --ink:#18372e; --muted:#71837b; --line:#e3ebe6; --paper:#fff; --bg:#f2f5f3; --green:#146b50; --green-soft:#e8f4ee; --gold:#bd8732; --red:#b52c39; --shadow:0 8px 28px #18372e0a }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif }
+  button { font:inherit; color:inherit }
+  .shell { max-width:1500px; margin:auto; padding:30px 32px 48px }
+  header { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:24px }
+  .brand { display:flex; align-items:center; gap:13px }
+  .mark { width:42px; height:42px; display:grid; place-items:center; color:#fff; background:var(--green); border-radius:13px; font-size:22px; box-shadow:0 6px 14px #146b5030 }
+  h1 { margin:0; font-size:22px; letter-spacing:.02em }
+  .subtitle { margin:2px 0 0; color:var(--muted); font-size:13px }
+  .live { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12px }
+  .live i { width:8px; height:8px; border-radius:50%; background:#33a774; box-shadow:0 0 0 4px #33a77420 }
+  .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px }
+  .stat,.panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow) }
+  .stat { min-height:92px; padding:16px 19px }
+  .stat-label { color:var(--muted); font-size:12px }
+  .stat-value { margin-top:4px; font-size:23px; font-weight:700; letter-spacing:-.02em }
+  .stat-note { margin-left:6px; color:var(--muted); font-size:12px; font-weight:400 }
+  .workspace { display:grid; grid-template-columns:270px minmax(0,1fr); align-items:start; gap:18px }
+  .panel-title { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 19px; border-bottom:1px solid var(--line) }
+  .panel-title h2,.panel-title h3 { margin:0; font-size:15px }
+  .count { color:var(--muted); font-size:12px }
+  .game-list { max-height:calc(100vh - 270px); min-height:240px; overflow:auto; padding:8px }
+  .game-item { display:block; width:100%; margin:2px 0; padding:12px; text-align:left; background:transparent; border:1px solid transparent; border-radius:10px; cursor:pointer; transition:.15s }
+  .game-item:hover { background:#f6f9f7 }
+  .game-item.selected { background:var(--green-soft); border-color:#cce4d7 }
+  .game-top { display:flex; align-items:center; justify-content:space-between; gap:8px }
+  .game-name { font-weight:650; font-size:13px }
+  .game-date { margin-top:4px; color:var(--muted); font-size:11px }
+  .game-meta { display:flex; gap:6px; margin-top:9px; flex-wrap:wrap }
+  .game-row { display:flex; align-items:center; gap:4px }
+  .game-row .game-item { flex:1; min-width:0 }
+  .delete-game { flex:0 0 auto; padding:5px 7px; border:0; border-radius:7px; color:#a43a3a; background:#fff0ef; cursor:pointer; font-size:11px }
+  .pill,.badge { display:inline-flex; align-items:center; border-radius:999px; padding:3px 8px; font-size:11px; white-space:nowrap }
+  .pill { color:#50675e; background:#eef2ef }
+  .badge.ok { color:#196846; background:#e6f5ed }
+  .badge.warn { color:#8a621f; background:#fbf1dc }
+  .detail { min-width:0 }
+  .overview { padding:19px 22px; margin-bottom:14px }
+  .overview-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px }
+  .overview h2 { margin:0 0 4px; font-size:18px }
+  .muted { color:var(--muted); font-size:12px; overflow-wrap:anywhere }
+  .overview-tags { display:flex; justify-content:flex-end; gap:7px; flex-wrap:wrap }
+  .overview-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:18px }
+  .mini-stat { padding:11px 13px; background:#f6f8f7; border-radius:10px }
+  .mini-stat span { display:block; color:var(--muted); font-size:11px }
+  .mini-stat strong { display:block; margin-top:3px; font-size:16px }
+  .hand-and-counter { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px }
+  .plays-panel { margin-bottom:14px }
+  .players { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); grid-template-areas:". opposite ." "left . right" ". self ."; gap:10px; padding:13px }
+  .player[data-seat="self"] { grid-area:self }
+  .player[data-seat="right"] { grid-area:right }
+  .player[data-seat="opposite"] { grid-area:opposite }
+  .player[data-seat="left"] { grid-area:left }
+  .player { min-height:125px; padding:13px; border:1px solid var(--line); border-radius:11px; background:#fff }
+  .player-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px }
+  .player-name { display:flex; align-items:center; gap:8px; font-weight:650 }
+  .player-remaining { color:var(--muted); font-size:11px; font-weight:400; white-space:nowrap }
+  .seat-dot { width:8px; height:8px; border-radius:50%; background:var(--green) }
+  .player-count { color:var(--muted); font-size:11px }
+  .play-list { display:grid; gap:7px; max-height:190px; overflow:auto }
+  .play-row { display:flex; align-items:flex-start; gap:8px; padding-top:7px; border-top:1px solid #f0f3f1 }
+  .turn { flex:0 0 48px; color:var(--muted); font-size:11px }
+  .cards { display:flex; flex-wrap:wrap; gap:4px }
+  .card { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:23px; padding:0 6px; border:1px solid #e3e9e5; border-radius:6px; background:#fff; color:#1c2823; font-size:12px; font-weight:650; line-height:1 }
+  .card.red { color:var(--red) }
+  .empty { color:#98a69f; font-size:12px }
+  .hand-wrap { padding:14px 17px }
+  .hand-wrap h3 { margin:0 0 10px; font-size:13px }
+  .hand { display:flex; flex-wrap:wrap; gap:5px }
+  .inventory { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px; margin:12px 15px 16px; padding:5px; background:var(--green); border-radius:8px }
+  .inventory.full { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .inventory-item { min-width:0; border-radius:3px; background:#fbfcfb; text-align:center; overflow:hidden }
+  .inventory-item .rank { display:block; padding:2px 0; border-bottom:1px solid #dce6df; font-size:14px; font-weight:700; line-height:1.2 }
+  .inventory-item .qty { display:block; padding:2px 0; color:var(--red); font-size:16px; font-weight:750; line-height:1.2; font-variant-numeric:tabular-nums }
+  .inventory-item.level-card { position:relative }
+  .inventory-item.level-card::after { content:""; position:absolute; top:0; right:0; border-top:8px solid #111; border-left:8px solid transparent; pointer-events:none }
+  .inventory-item .red { color:var(--red) }
+  .inventory-item .wild { color:#85531c; background:#ffedc9 }
+  .inventory-suits { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .inventory-suits > span { border-right:1px solid #dce6df; font-size:11px }
+  .inventory-suits > span:last-child { border-right:0 }
+  .inventory-suits .qty { font-size:13px }
+  .inventory-toggle { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; cursor:pointer }
+  .inventory-toggle input { accent-color:var(--green); margin:0 }
+  .delete-button { padding:6px 10px; color:#a43a3a; background:#fff0ef; border:1px solid #f1d0ce; border-radius:8px; cursor:pointer }
+  .records { overflow:hidden }
+  .records-list { display:grid; gap:0 }
+  .record { display:grid; grid-template-columns:90px minmax(0,1fr); gap:12px; padding:15px 19px; border-bottom:1px solid var(--line) }
+  .record:last-child { border-bottom:0 }
+  .record-label { font-weight:650 }
+  .record-label small { display:block; color:var(--muted); font-weight:400; font-size:10px }
+  .record-body { min-width:0 }
+  .record-plays { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin-bottom:8px }
+  .seat-play { min-width:0; padding:7px 8px; background:#f6f8f7; border-radius:8px }
+  .seat-play label { display:block; color:var(--muted); font-size:10px; margin-bottom:4px }
+  .path-line { display:flex; align-items:center; gap:8px; min-width:0; color:var(--muted); font-size:11px }
+  .record-timings { display:flex; flex-wrap:wrap; gap:4px 18px; margin-bottom:8px; font-size:12px }
+  .stage-error { color:var(--red); overflow-wrap:anywhere }
+  .path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .image-link { flex:0 0 auto; padding:3px 8px; color:var(--green); background:#e8f4ee; border:0; border-radius:6px; cursor:pointer; font-size:11px }
+  .empty-state { padding:45px 20px; text-align:center; color:var(--muted) }
+  .notice { margin:0 19px 14px; padding:10px 12px; color:#7b5b22; background:#fbf3e3; border-radius:8px; font-size:12px }
+  .lightbox { position:fixed; inset:0; z-index:10; display:none; align-items:center; justify-content:center; padding:24px; background:#10231edb }
+  .lightbox.open { display:flex }
+  .lightbox img { max-width:min(96vw,1400px); max-height:88vh; object-fit:contain; background:#111; border-radius:8px; box-shadow:0 18px 60px #0008 }
+  .close { position:absolute; top:18px; right:22px; width:40px; height:40px; color:#fff; background:#ffffff20; border:1px solid #ffffff55; border-radius:50%; cursor:pointer; font-size:23px }
+  @media(max-width:1000px) { .shell{padding:22px 18px}.workspace{grid-template-columns:230px minmax(0,1fr)} }
+  @media(max-width:850px) { .hand-and-counter{grid-template-columns:1fr} }
+  @media(max-width:680px) { .shell{padding:16px 12px 30px}header{align-items:flex-start}.live{font-size:0}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:12px;min-height:78px}.stat-value{font-size:19px}.workspace{grid-template-columns:1fr}.game-list{display:flex;max-height:none;min-height:0;overflow-x:auto}.game-item{flex:0 0 190px}.overview-head{display:block}.overview-tags{justify-content:flex-start;margin-top:10px}.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.players{grid-template-columns:1fr}.record{grid-template-columns:1fr;gap:6px;padding:13px}.record-plays{grid-template-columns:repeat(2,minmax(0,1fr))}.path{white-space:normal;word-break:break-all} }
+</style>
+<main class="shell">
+  <header>
+    <div class="brand"><div class="mark">♠</div><div><h1>掼蛋牌局监控</h1><p class="subtitle">采集进度、识别结果与记牌状态</p></div></div>
+    <div class="live"><i></i><span id="refresh-status">正在连接采集服务</span></div>
+  </header>
+  <section class="stats" aria-label="采集汇总">
+    <div class="stat"><div class="stat-label">采集对局</div><div class="stat-value" id="stat-games">—</div></div>
+    <div class="stat"><div class="stat-label">采集出牌轮次</div><div class="stat-value" id="stat-turns">—</div></div>
+    <div class="stat"><div class="stat-label">已识别牌局</div><div class="stat-value" id="stat-valid">—</div></div>
+    <div class="stat"><div class="stat-label">最新采集</div><div class="stat-value" id="stat-latest">—</div></div>
+  </section>
+  <div class="workspace">
+    <aside class="panel">
+      <div class="panel-title"><h2>全部对局</h2><button class="delete-game" id="clear-games" disabled>清空对局</button><span class="count" id="game-count">0 局</span></div>
+      <div class="game-list" id="games"><div class="empty-state">读取对局记录…</div></div>
+    </aside>
+    <div class="detail" id="detail"><div class="panel empty-state">正在读取牌局详情…</div></div>
+  </div>
+</main>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="采集截图"><button class="close" id="close-image" aria-label="关闭">×</button><img id="preview" alt="牌桌采集截图"></div>
+<script>
+const $ = id => document.getElementById(id);
+const suits = {S:'♠',H:'♥',C:'♣',D:'♦'};
+const seats = [['self','自己'],['right','下家'],['opposite','对家'],['left','上家']];
+const inventoryRanks = 'AKQJT98765432';
+let fullInventory = false;
+let selectedGame = null;
+let refreshing = false;
+let deleting = false;
+let loadVersion = 0;
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function cardText(code) {
+  if (code === 'HR') return '大王';
+  if (code === 'SB') return '小王';
+  const suit = suits[code?.[0]];
+  const rank = code?.slice(1);
+  return suit && /^[2-9TJQKA]$/.test(rank) ? suit + (rank === 'T' ? '10' : rank) : (code || '?');
+}
+function isRed(code) { return code === 'HR' || (code?.length > 1 && 'HD'.includes(code[0])); }
+function cardsHtml(cards) {
+  if (!cards?.length) return '<span class="empty">暂无识别</span>';
+  return '<div class="cards">' + cards.map(c => '<span class="card '+(isRed(c)?'red':'')+'">'+escapeHtml(cardText(c))+'</span>').join('') + '</div>';
+}
+function timeText(value, short=false) {
+  if (!value) return '时间未知';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('zh-CN', short ? {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'} : {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(date);
+}
+function imageUrl(game, turn) { return '/api/mobile/captures/'+encodeURIComponent(game)+'/'+turn+'/image'; }
+function renderGames(games) {
+  $('game-count').textContent = games.length + ' 局';
+  $('clear-games').disabled = !games.length;
+  $('games').innerHTML = games.length ? games.map(g => `
+    <div class="game-row"><button class="game-item ${g.game===selectedGame?'selected':''}" data-game="${escapeHtml(g.game)}">
+      <div class="game-top"><span class="game-name">对局 ${escapeHtml(g.game.slice(0,8))}</span><span class="badge ${g.initialized?'ok':'warn'}">${g.initialized?'已初始化':'待确认'}</span></div>
+      <div class="game-date">${escapeHtml(timeText(g.time,true))}</div>
+      <div class="game-meta"><span class="pill">${g.turns} 轮</span><span class="pill">${g.screenshots} 张图</span><span class="pill">${g.hand_count||0}/27 手牌</span></div>
+    </button><button class="delete-game" data-delete-game="${escapeHtml(g.game)}" title="删除此对局历史">删除</button></div>`).join('') : '<div class="empty-state">还没有采集对局</div>';
+  $('games').querySelectorAll('[data-game]').forEach(button => button.addEventListener('click', () => loadGame(button.dataset.game)));
+  $('games').querySelectorAll('[data-delete-game]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); deleteGame(button.dataset.deleteGame); }));
+}
+function renderStats(games) {
+  $('stat-games').textContent = games.length;
+  $('stat-turns').textContent = games.reduce((n,g)=>n+g.turns,0);
+  $('stat-valid').textContent = games.filter(g=>g.initialized).length;
+  $('stat-latest').textContent = games.length ? timeText(games[0].time,true) : '—';
+}
+function playCards(play) { return (play?.cards || []).map(card => card || '?'); }
+function observedPlay(play) {
+  if (play?.status === 'pass') return '<span>不出</span>';
+  if (play?.status === 'pending') return '<span>待出牌</span>';
+  return cardsHtml(playCards(play));
+}
+function renderPlayers(tracking) {
+  const history = tracking?.history || {};
+  const selfByTurn = new Map((history.self || []).map(play => [play.turn, play]));
+  // Round details carry pending states even on servers that only return
+  // completed actions in the history list.
+  for (const [turn, round] of Object.entries(tracking?.rounds || {})) {
+    if (round.self) selfByTurn.set(Number(turn), {...round.self, turn:Number(turn)});
+  }
+  return seats.map(([key,name]) => {
+    const plays = (key === 'self' ? [...selfByTurn.values()] : [...(history[key] || [])])
+      .sort((a,b) => b.turn - a.turn);
+    const playedCount = plays.reduce((total, play) =>
+      total + (['played','partial'].includes(play.status) ? (play.cards?.length || 0) : 0), 0);
+    const remaining = tracking?.initialized ? Math.max(0, 27 - playedCount) : '—';
+    const rows = plays.length ? plays.map(play => `<div class="play-row"><span class="turn">${play.turn===0?'开局后':'第 '+play.turn+' 轮'}</span>${observedPlay(play)}</div>`).join('') : '<span class="empty">暂无出牌记录</span>';
+    return `<article class="player" data-seat="${key}"><div class="player-head"><div class="player-name"><i class="seat-dot"></i>${name}<span class="player-remaining" title="根据已记录的出牌张数计算">剩余 ${remaining} 张</span></div><span class="player-count">${plays.length} 次记录</span></div><div class="play-list">${rows}</div></article>`;
+  }).join('');
+}
+function renderInventory(tracking) {
+  if (!tracking?.initialized || !tracking.unseen) return '<div class="notice">记牌器尚未初始化：开局手牌未通过张数、级牌或牌库完整性检查。</div>';
+  const count = code => tracking.unseen[code] ?? 0;
+  const textRank = rank => rank === 'T' ? '10' : rank;
+  const wild = 'H' + tracking.level;
+  const cell = (label, amount, style='', title=label, isLevel=false) =>
+    `<div class="inventory-item${isLevel ? ' level-card' : ''}" title="${escapeHtml(title)}"><span class="rank ${style}">${escapeHtml(label)}</span><span class="qty">${amount}</span></div>`;
+  const jokers = cell('大', count('HR'), 'red', '大王') + cell('小', count('SB'), '', '小王');
+  if (!fullInventory) {
+    const ranks = Array.from(inventoryRanks, rank => {
+      const total = Object.keys(suits).reduce((sum, suit) => {
+        const code = suit + rank;
+        return sum + (code === wild ? 0 : count(code));
+      }, 0);
+      const isLevel = rank === tracking.level;
+      return cell(textRank(rank), total, '', isLevel ? '级牌 ' + textRank(rank) : textRank(rank), isLevel);
+    }).join('');
+    const wildCell = cell('♥', count(wild), 'wild', '红心级牌 ' + cardText(wild));
+    return `<div class="inventory">${wildCell}${jokers}${ranks}</div>`;
+  }
+  const groups = Array.from(inventoryRanks, rank => {
+    const counts = Object.entries(suits).map(([suit, symbol]) => {
+      const code = suit + rank;
+      const title = cardText(code) + (code === wild ? ' · 红心级牌' : '');
+      const style = code === wild ? 'wild' : isRed(code) ? 'red' : '';
+      return `<span class="${style}" title="${escapeHtml(title)}">${symbol}<b class="qty">${count(code)}</b></span>`;
+    }).join('');
+    return `<div class="inventory-item${rank === tracking.level ? ' level-card' : ''}"><span class="rank">${textRank(rank)}</span><div class="inventory-suits">${counts}</div></div>`;
+  }).join('');
+  return `<div class="inventory full">${jokers}${groups}</div>`;
+}
+function renderRecords(records, game, tracking) {
+  return records.map(record => {
+    const turn = Number(record.turn);
+    const rec = record.recognition || {};
+    const opening = turn === 0;
+    const plays = rec.table_probe?.plays || {};
+    const observations = tracking?.rounds?.[turn] || {};
+    const playCells = opening ? '' : `<div class="record-plays">${seats.map(([key,name])=>`<div class="seat-play"><label>${name}</label>${observedPlay(observations[key] || {cards:plays[key]})}</div>`).join('')}</div>`;
+    const handStatus = opening && record.path ? `<div class="muted" style="margin-bottom:8px">手牌 ${rec.opening_probe?.hand?.length||0}/27 · 级牌 ${escapeHtml(rec.opening_probe?.level||'未确认')} · ${rec.opening_probe?.valid?'完整性通过':'待确认'}</div>` : '';
+    const note = !opening && !Object.keys(observations).length && !Object.values(plays).some(cards=>cards?.length) ? '<div class="muted" style="margin-bottom:8px">此截图没有可展示的新版出牌识别记录。</div>' : '';
+    const acquisition = record.capture_error
+      ? `${record.capture_stage==='screenshot'?'截图失败':'上传或存图失败'}（${record.elapsed_ms} ms）：${record.capture_error}`
+      : record.elapsed_ms == null ? '未记录' : record.elapsed_ms + ' ms';
+    const recognitionError = record.error || rec.opening_probe?.error || rec.table_probe?.error;
+    const duration = record.recognition_ms == null ? '' : record.recognition_ms + ' ms';
+    let recognition = duration || '未记录';
+    if (record.capture_error) recognition = '未执行';
+    else if (recognitionError) recognition = `识别失败${duration?'（'+duration+'）':''}：${recognitionError}`;
+    else if (record.recognition_pending) recognition = '等待识别';
+    const timings = `<div class="record-timings"><span class="${record.capture_error?'stage-error':''}">图片获取时长：${escapeHtml(acquisition)}</span><span class="${recognitionError?'stage-error':''}">图片识别时长：${escapeHtml(recognition)}</span></div>`;
+    const imageLink = record.path ? `<div class="path-line"><span class="path" title="${escapeHtml(record.path)}">${escapeHtml(record.path)}</span><button class="image-link" data-image="${escapeHtml(imageUrl(game,turn))}">查看截图</button></div>` : '';
+    return `<article class="record"><div class="record-label">${opening?'开局':'第 '+turn+' 轮'}<small>${escapeHtml(timeText(record.time,true))}</small></div><div class="record-body">${timings}${record.path?handStatus+playCells+note:''}${imageLink}</div></article>`;
+  }).join('');
+}
+function renderDetail(data) {
+  const tracking = data.tracking_probe;
+  const opening = data.records[0]?.recognition?.opening_probe || {};
+  const game = data.games.find(g=>g.game===data.selected_game);
+  const unseen = tracking?.unseen_total;
+  const unknownRows = data.records.filter(r=>r.turn>0 && !r.recognition?.table_probe?.plays).length;
+  $('detail').innerHTML = `<section class="panel overview">
+    <div class="overview-head"><div><h2>对局 ${escapeHtml(data.selected_game.slice(0,8))}</h2><div class="muted">${escapeHtml(data.selected_game)} · 开局采集于 ${escapeHtml(timeText(game?.time))}</div></div><div class="overview-tags"><span class="badge ${tracking?.initialized?'ok':'warn'}">${tracking?.initialized?'记牌已初始化':'记牌待确认'}</span><span class="pill">V3 模板识别</span></div></div>
+    <div class="overview-grid"><div class="mini-stat"><span>开局手牌</span><strong>${opening.hand?.length||0} / 27</strong></div><div class="mini-stat"><span>本局级牌</span><strong>${escapeHtml(opening.level==='T'?'10':opening.level||'—')}</strong></div><div class="mini-stat"><span>采集出牌轮</span><strong>${game?.turns||0}</strong></div><div class="mini-stat"><span>未见牌</span><strong>${tracking?.initialized?unseen+' 张':'未初始化'}</strong></div></div>
+  </section>
+  <div class="hand-and-counter">
+    <section class="panel"><div class="panel-title"><h3>开局手牌</h3><span class="count">${opening.hand?.length||0} 张</span></div><div class="hand-wrap">${cardsHtml(opening.hand||[])}</div></section>
+    <section class="panel"><div class="panel-title"><h3>记牌器</h3><label class="count inventory-toggle"><input type="checkbox" id="full-inventory" ${fullInventory?'checked':''}>完整记牌器</label></div><div id="inventory-content">${renderInventory(tracking)}</div></section>
+  </div>
+  <section class="panel plays-panel"><div class="panel-title"><h3>四家出牌记录</h3><span class="count">按座位汇总</span></div><div class="players">${renderPlayers(tracking)}</div></section>
+  <section class="panel records"><div class="panel-title"><h3>逐轮采集明细</h3><span class="count">${game?.screenshots||0} 张截图${unknownRows?' · '+unknownRows+' 轮缺少新版识别':''}</span><button class="delete-button" id="delete-current">删除此对局</button></div><div class="records-list">${renderRecords(data.records,data.selected_game,tracking)}</div></section>`;
+  $('full-inventory').addEventListener('change',event=>{
+    fullInventory = event.currentTarget.checked;
+    $('inventory-content').innerHTML = renderInventory(tracking);
+  });
+  $('delete-current').addEventListener('click',()=>deleteGame(data.selected_game));
+  $('detail').querySelectorAll('[data-image]').forEach(button=>button.addEventListener('click',()=>{ $('preview').src=button.dataset.image; $('lightbox').classList.add('open'); }));
+}
+async function deleteGame(game = null) {
+  const target = game ? '对局 '+game.slice(0,8) : '所有对局';
+  if (deleting || !confirm('确定删除'+target+'的全部截图和识别历史？此操作无法撤销。')) return;
+  deleting = true;
+  ++loadVersion;
+  refreshing = false;
+  try {
+    const url = '/api/mobile/captures' + (game ? '/'+encodeURIComponent(game) : '');
+    const response = await fetch(url,{method:'DELETE'});
+    if (!response.ok) {
+      const payload = await response.json().catch(()=>({}));
+      const detail = response.status === 405 ? '后台未启用删除接口，请重启服务' : payload.detail;
+      throw new Error(detail || 'HTTP '+response.status);
+    }
+    if (!game || game === selectedGame) selectedGame = null;
+  } catch(error) {
+    alert('删除失败：'+error.message);
+  } finally {
+    deleting = false;
+    await loadGame(selectedGame);
+  }
+}
+async function loadGame(game=selectedGame) {
+  if (refreshing || deleting) return;
+  refreshing = true;
+  const version = ++loadVersion;
+  try {
+    const url = '/api/mobile/captures' + (game ? '?game='+encodeURIComponent(game) : '');
+    let response = await fetch(url,{cache:'no-store'});
+    if (response.status === 404 && game) response = await fetch('/api/mobile/captures',{cache:'no-store'});
+    if (!response.ok) throw new Error(response.status);
+    const data = await response.json();
+    if (version !== loadVersion) return;
+    selectedGame = data.selected_game || null;
+    renderStats(data.games);
+    renderGames(data.games);
+    if (selectedGame) renderDetail(data); else $('detail').innerHTML='<div class="panel empty-state">还没有采集对局</div>';
+    $('refresh-status').textContent = '每 3 秒自动刷新 · '+new Date().toLocaleTimeString('zh-CN');
+  } catch(error) { if (version === loadVersion) $('refresh-status').textContent = '连接失败，正在重试'; }
+  finally { if (version === loadVersion) refreshing=false; }
+}
+$('clear-games').addEventListener('click',()=>deleteGame());
+$('close-image').addEventListener('click',()=>$('lightbox').classList.remove('open'));
+$('lightbox').addEventListener('click',event=>{if(event.target===$('lightbox')) $('lightbox').classList.remove('open')});
+loadGame();
+setInterval(()=>loadGame(selectedGame),3000);
+</script>
+</html>

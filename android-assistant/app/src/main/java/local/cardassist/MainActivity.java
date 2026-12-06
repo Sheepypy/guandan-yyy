@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
+import android.media.projection.MediaProjectionConfig;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,11 +45,11 @@ public final class MainActivity extends Activity {
         root.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("悬浮窗读取牌桌画面，按“我方双上优先”的名次分值给出前 3 手推荐。\n\n"
-                + "1. 电脑与手机 USB 相连，电脑运行 guandan-nn 的 start-mobile.bat；\n"
+        help.setText("悬浮窗读取牌桌画面并识别手牌和桌面候选牌。\n\n"
+                + "1. 电脑与手机 USB 相连，电脑在 guandan-nn 运行 python run_server.py；\n"
                 + "2. 开启悬浮窗权限并允许录屏；\n"
-                + "3. 返回游戏，点悬浮窗的“扫描/记牌/推荐”。\n\n"
-                + "识别结果可手动校正。看不到其他三家剩牌时留空，程序会用公开记录推算。");
+                + "3. 返回游戏，发牌后点“开局”，轮到自己时点“出牌”。\n\n"
+                + "在电脑的采集监控页查看截图及识别记录。");
         help.setTextSize(15);
         help.setPadding(0, dp(14), 0, dp(14));
         root.addView(help);
@@ -116,7 +117,10 @@ public final class MainActivity extends Activity {
 
     private void askScreenCapture() {
         MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
-        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE);
+        Intent intent = Build.VERSION.SDK_INT >= 34
+                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                : manager.createScreenCaptureIntent();
+        startActivityForResult(intent, REQUEST_CAPTURE);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {

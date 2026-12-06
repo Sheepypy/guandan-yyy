@@ -1,0 +1,154 @@
+[
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095413_617830_opening.png",
+    "split": "test",
+    "actual_mode": "normal",
+    "level": "6",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100825_161363_opening.png",
+    "split": "test",
+    "actual_mode": "normal",
+    "level": "7",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+    "split": "train",
+    "actual_mode": "normal",
+    "level": "Q",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 26,
+    "whole_hand_correct": false,
+    "unknown_cards": 1,
+    "errors": [
+      {
+        "corner": [
+          1196,
+          817
+        ],
+        "expected": "ST",
+        "actual": null
+      }
+    ]
+  },
+  {
+    "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+    "split": "train",
+    "actual_mode": "normal",
+    "level": "2",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+    "split": "train",
+    "actual_mode": "normal",
+    "level": "8",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+    "split": "train",
+    "actual_mode": "normal",
+    "level": "9",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "guandan-nn/mobile-captures/1bcef200-aa85-4a13-8503-ad6c5cd14a78/0000.jpg",
+    "split": "regression",
+    "actual_mode": "enlarged",
+    "level": "J",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0014/20261206_084751_281132_opening.png",
+    "split": "validation",
+    "actual_mode": "normal",
+    "level": "6",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+    "split": "train",
+    "actual_mode": "normal",
+    "level": "8",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0019/20261206_091245_154250_opening.png",
+    "split": "validation",
+    "actual_mode": "normal",
+    "level": "7",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  },
+  {
+    "image": "dataset-capture/train/game_0021/20261206_092235_518136_opening.png",
+    "split": "validation",
+    "actual_mode": "normal",
+    "level": "8",
+    "level_correct": true,
+    "detected_corners": 27,
+    "matched_corners": 27,
+    "correct_cards_at_corner": 27,
+    "whole_hand_correct": true,
+    "unknown_cards": 0,
+    "errors": []
+  }
+]

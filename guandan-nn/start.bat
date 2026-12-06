@@ -1,7 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "PYTHON=%~dp0..\guandan\.venv-local\Scripts\python.exe"
+set "PYTHON=%~dp0.venv\Scripts\python.exe"
+if exist "%LOCALAPPDATA%\guandan-tools\node-v22.15.0-win-x64\npm.cmd" set "PATH=%LOCALAPPDATA%\guandan-tools\node-v22.15.0-win-x64;%PATH%"
 if not exist "%PYTHON%" (
     echo Python environment not found: %PYTHON%
     pause

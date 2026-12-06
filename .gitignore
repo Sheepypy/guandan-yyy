@@ -3,3 +3,6 @@ guandan-nn/models/parts/*.pt
 guandan-yolov8/artifacts/*.onnx
 guandan-yolov8/artifacts/parts/*.onnx
 *.apk
+guandan-nn/mobile-captures/
+__pycache__/
+*.py[cod]

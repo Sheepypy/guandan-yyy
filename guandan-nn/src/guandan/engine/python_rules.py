@@ -512,6 +512,11 @@ def _combos(cards, size):
             yield combo
 
 
+def straight_rank_sequences(current_rank):
+    """Yield the rank order of every legal five-card straight."""
+    return _rank_sequences(5, current_rank)
+
+
 def _rank_sequences(length, current_rank):
     seq_order = list(SEQUENCE_RANKS)
     for start in range(0, len(seq_order) - length + 1):

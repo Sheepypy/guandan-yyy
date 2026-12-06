@@ -1,6 +1,5 @@
 package local.cardassist;
 
-import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -21,19 +20,19 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.text.InputType;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONException;
+import java.util.List;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -43,28 +42,43 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class CaptureService extends Service {
     private static final int OVERLAY = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+    private static final long DRAG_LONG_PRESS_MS = 450;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService localWorker = Executors.newSingleThreadExecutor();
+    private LocalCardDetector localDetector;
+    private TextView localStatus;
     private WindowManager window;
     private MediaProjection projection;
     private VirtualDisplay display;
     private ImageReader reader;
     private LinearLayout panel;
     private WindowManager.LayoutParams placement;
-    private TextView status;
-    private TextView advice;
-    private AlertDialog editor;
-    private JSONObject position;
-    private String detectedHand = "", detectedTable = "";
+    private String game;
     private String origin = "http://127.0.0.1:8013";
     private boolean busy;
+    private static final long FRAME_TIMEOUT_MS = 180;
+    private static final long RECOVERY_TIMEOUT_MS = 600;
+    private PendingCapture pendingCapture;
+
+    private static final class PendingCapture {
+        final boolean newGame;
+        final long clickedAt;
+        long hideRequestedAtNs;
+        boolean recovered;
+        Runnable timeout;
+
+        PendingCapture(boolean newGame, long clickedAt) {
+            this.newGame = newGame;
+            this.clickedAt = clickedAt;
+        }
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -104,8 +118,7 @@ public final class CaptureService extends Service {
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, ui);
             showPanel();
         } catch (RuntimeException error) {
-            android.widget.Toast.makeText(this, "无法开启录屏：" + error.getMessage(),
-                    android.widget.Toast.LENGTH_LONG).show();
+            Log.e("CardCapture", "Unable to start screen capture", error);
             stopSelf();
         }
         return START_NOT_STICKY;
@@ -116,80 +129,105 @@ public final class CaptureService extends Service {
 
     private void prepareReader(int width, int height) {
         reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
-        reader.setOnImageAvailableListener(source -> {
-            if (!busy) {
-                Image image = source.acquireLatestImage();
-                if (image != null) image.close();
-            }
-        }, ui);
+        reader.setOnImageAvailableListener(this::onFrameAvailable, ui);
     }
 
     private void resize(int width, int height) {
         if (reader == null || (reader.getWidth() == width && reader.getHeight() == height)) return;
+        replaceReader(width, height, true);
+    }
+
+    private void replaceReader(int width, int height, boolean sizeChanged) {
         ImageReader previous = reader;
+        if (display != null) display.setSurface(null);
+        if (sizeChanged && display != null) display.resize(width, height, density());
         prepareReader(width, height);
-        if (display != null) {
-            display.resize(width, height, density());
-            display.setSurface(reader.getSurface());
-        }
+        if (display != null) display.setSurface(reader.getSurface());
         previous.close();
     }
 
     private void showPanel() {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(10), dp(6), dp(10), dp(8));
+        panel.setPadding(dp(6), dp(4), dp(6), dp(4));
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(248, 248, 248));
+        background.setColor(Color.argb(180, 248, 248, 248));
         background.setCornerRadius(dp(8));
         background.setStroke(dp(1), Color.DKGRAY);
         panel.setBackground(background);
 
-        TextView title = new TextView(this);
-        title.setText("牌桌助手 · 拖动");
-        title.setTextColor(Color.BLACK);
-        title.setTextSize(13);
-        panel.addView(title);
-
-        status = new TextView(this);
-        status.setTextColor(Color.BLACK);
-        status.setTextSize(12);
-        status.setText("扫描识别，或手动记牌");
-        panel.addView(status);
-
-        advice = new TextView(this);
-        advice.setTextColor(Color.BLACK);
-        advice.setTextSize(13);
-        advice.setPadding(0, dp(4), 0, 0);
-        panel.addView(advice);
-
         LinearLayout actions = new LinearLayout(this);
-        button(actions, "扫描", this::scan);
-        button(actions, "记牌", this::edit);
-        button(actions, "推荐", this::score);
+        button(actions, "开局", () -> scan(true));
+        button(actions, "出牌", () -> scan(false));
         button(actions, "关闭", this::stopSelf);
         panel.addView(actions);
+        localStatus = new TextView(this);
+        localStatus.setTextSize(11);
+        localStatus.setText("端侧开局识别：待采集");
+        panel.addView(localStatus);
 
-        placement = new WindowManager.LayoutParams(dp(320), -2, OVERLAY,
+        placement = new WindowManager.LayoutParams(dp(208), -2, OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         placement.gravity = Gravity.TOP | Gravity.LEFT;
-        placement.x = dp(6);
-        placement.y = dp(64);
+        placement.x = getSharedPreferences("assistant", MODE_PRIVATE).getInt("overlay_x", dp(6));
+        placement.y = getSharedPreferences("assistant", MODE_PRIVATE).getInt("overlay_y", dp(64));
 
-        title.setOnTouchListener(new View.OnTouchListener() {
-            float x, y; int left, top;
-            @Override public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    x = event.getRawX(); y = event.getRawY(); left = placement.x; top = placement.y;
-                } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    placement.x = left + Math.round(event.getRawX() - x);
-                    placement.y = top + Math.round(event.getRawY() - y);
+        panel.setClickable(true);
+        installDragTouch(panel);
+        window.addView(panel, placement);
+    }
+
+    private void installDragTouch(View target) {
+        final float[] down = new float[2];
+        final int[] origin = new int[2];
+        final boolean[] dragging = new boolean[1];
+        final Runnable[] longPress = new Runnable[1];
+        int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+        longPress[0] = () -> dragging[0] = true;
+
+        target.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    down[0] = event.getRawX();
+                    down[1] = event.getRawY();
+                    origin[0] = placement.x;
+                    origin[1] = placement.y;
+                    dragging[0] = false;
+                    ui.postDelayed(longPress[0], DRAG_LONG_PRESS_MS);
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    if (!dragging[0]) {
+                        float dx = event.getRawX() - down[0];
+                        float dy = event.getRawY() - down[1];
+                        if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                            ui.removeCallbacks(longPress[0]);
+                        }
+                        return false;
+                    }
+                    Point size = new Point();
+                    window.getDefaultDisplay().getRealSize(size);
+                    placement.x = Math.max(0, Math.min(size.x - panel.getWidth(),
+                            origin[0] + Math.round(event.getRawX() - down[0])));
+                    placement.y = Math.max(0, Math.min(size.y - panel.getHeight(),
+                            origin[1] + Math.round(event.getRawY() - down[1])));
                     window.updateViewLayout(panel, placement);
-                }
-                return true;
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    ui.removeCallbacks(longPress[0]);
+                    boolean wasDragging = dragging[0];
+                    dragging[0] = false;
+                    if (wasDragging) {
+                        getSharedPreferences("assistant", MODE_PRIVATE).edit()
+                                .putInt("overlay_x", placement.x)
+                                .putInt("overlay_y", placement.y)
+                                .apply();
+                    }
+                    return wasDragging;
+                default:
+                    return dragging[0];
             }
         });
-        window.addView(panel, placement);
     }
 
     private void button(LinearLayout row, String label, Runnable action) {
@@ -201,216 +239,149 @@ public final class CaptureService extends Service {
         button.setPadding(0, 0, 0, 0);
         button.setAllCaps(false);
         button.setOnClickListener(v -> action.run());
+        installDragTouch(button);
         row.addView(button, new LinearLayout.LayoutParams(0, dp(40), 1));
     }
 
     // --- capture -------------------------------------------------------------
 
-    private void scan() {
+    private void scan(boolean newGame) {
+        long clickedAt = SystemClock.elapsedRealtime();
         if (busy) return;
+        if (!newGame && game == null) {
+            Log.w("CardCapture", "Start a game before capturing a turn");
+            return;
+        }
         busy = true;
-        status.setText("正在识别…");
-        setOverlaysVisible(false);
-        ui.postDelayed(this::captureFrame, 320);
+        PendingCapture capture = new PendingCapture(newGame, clickedAt);
+        pendingCapture = capture;
+        try {
+            if (reader == null) throw new IOException("录屏缓冲区不可用");
+            // Clear a frame queued while the overlay was still visible.
+            try (Image previous = reader.acquireLatestImage()) {
+                capture.hideRequestedAtNs = System.nanoTime();
+                setOverlaysVisible(false);
+            }
+            armFrameTimeout(capture, FRAME_TIMEOUT_MS);
+        } catch (Exception error) {
+            captureFailed(capture, error);
+        }
     }
 
     private void setOverlaysVisible(boolean visible) {
         if (panel != null) panel.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
-        if (editor != null && editor.isShowing()) {
-            if (visible) editor.show(); else editor.hide();
-        }
     }
 
-    private void captureFrame() {
-        try {
-            if (reader == null) throw new IOException("暂时没有录屏画面");
-            try (Image frame = reader.acquireLatestImage()) {
-                if (frame == null) throw new IOException("暂时没有录屏画面，请停留牌桌再扫描");
-                Image.Plane plane = frame.getPlanes()[0];
-                int width = frame.getWidth(), height = frame.getHeight();
-                int pixelStride = plane.getPixelStride();
-                int rowStride = plane.getRowStride();
-                int paddedWidth = rowStride / pixelStride;
-                Bitmap padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888);
+    private void armFrameTimeout(PendingCapture capture, long timeoutMs) {
+        capture.timeout = () -> {
+            if (pendingCapture != capture) return;
+            if (capture.recovered || reader == null || display == null) {
+                captureFailed(capture, new IOException("录屏没有返回完整画面，请重新授权后重试"));
+                return;
+            }
+            try {
+                capture.recovered = true;
+                Log.i("CardCapture", "No valid frame on existing Surface, reconnecting");
+                replaceReader(reader.getWidth(), reader.getHeight(), false);
+                armFrameTimeout(capture, RECOVERY_TIMEOUT_MS);
+            } catch (Exception error) {
+                captureFailed(capture, error);
+            }
+        };
+        ui.postDelayed(capture.timeout, timeoutMs);
+    }
+
+    private void onFrameAvailable(ImageReader source) {
+        if (source != reader) return;
+        PendingCapture capture = pendingCapture;
+        try (Image frame = source.acquireLatestImage()) {
+            if (frame == null || capture == null) return;
+            // The recovery reader was attached after hiding, so it has no pre-hide frames.
+            if (!capture.recovered && frame.getTimestamp() < capture.hideRequestedAtNs) return;
+            Image.Plane plane = frame.getPlanes()[0];
+            int width = frame.getWidth(), height = frame.getHeight();
+            int paddedWidth = plane.getRowStride() / plane.getPixelStride();
+            Bitmap padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888);
+            Bitmap image = padded;
+            byte[] jpeg;
+            try {
                 padded.copyPixelsFromBuffer(plane.getBuffer());
-                Bitmap image = paddedWidth == width ? padded
-                        : Bitmap.createBitmap(padded, 0, 0, width, height);
+                if (paddedWidth != width) image = Bitmap.createBitmap(padded, 0, 0, width, height);
+                if (isMostlyBlack(image)) return;
+                long frameReadyMs = SystemClock.elapsedRealtime() - capture.clickedAt;
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                image.compress(Bitmap.CompressFormat.JPEG, 90, bytes);
+                if (!image.compress(Bitmap.CompressFormat.JPEG, 90, bytes)) {
+                    throw new IOException("截图编码失败");
+                }
+                jpeg = bytes.toByteArray();
+                if (capture.newGame) inspectLocalOpening(image.copy(Bitmap.Config.ARGB_8888, false));
+                Log.i("CardCapture", "Valid frame in " + frameReadyMs
+                        + " ms, surfaceReconnected=" + capture.recovered);
+            } finally {
                 if (image != padded) image.recycle();
                 padded.recycle();
-                setOverlaysVisible(true);
-                request("/recognize", "image/jpeg", bytes.toByteArray(), this::showScan);
             }
+            finishWaiting(capture);
+            String captureGame = capture.newGame ? null : game;
+            String path = "/api/mobile/captures" + (captureGame == null ? "" : "?game=" + captureGame);
+            request(path, jpeg, capture.clickedAt, captureGame);
         } catch (Exception error) {
-            setOverlaysVisible(true);
-            busy = false;
-            status.setText("识别失败：" + error.getMessage());
+            if (capture != null) captureFailed(capture, error);
+            else Log.w("CardCapture", "Unable to drain preview frame", error);
         }
     }
 
-    private void showScan(JSONObject result) throws JSONException {
-        detectedHand = join(result.getJSONArray("hand"));
-        detectedTable = join(result.getJSONArray("table"));
-        int handCount = result.getJSONArray("hand").length();
-        if (handCount == 0) {
-            status.setText("没有识别到手牌，请确认牌桌完整显示后重扫。");
-            return;
-        }
-        status.setText("识别到手牌 " + handCount + " 张，请核对。");
-        edit();
-    }
-
-    // --- position editor -----------------------------------------------------
-
-    private void edit() {
-        if (busy || editor != null) return;
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(16), 0, dp(16), 0);
-        EditText hand = field(fields, "你的起手牌（S 黑桃、H 红桃、C 梅花、D 方块，10 写作 T；空格分隔）",
-                position == null ? detectedHand : join(position.optJSONArray("initial_hand")), 3);
-        if (!detectedHand.isEmpty()) {
-            TextView found = new TextView(this);
-            found.setText("本次识别手牌：" + detectedHand +
-                    (detectedTable.isEmpty() ? "" : "\n桌面候选：" + detectedTable));
-            found.setTextIsSelectable(true);
-            fields.addView(found);
-            LinearLayout use = new LinearLayout(this);
-            button(use, "填入起手牌", () -> hand.setText(detectedHand));
-            fields.addView(use);
-        }
-        EditText rank = field(fields, "级牌（2–A，10 写作 T）",
-                position == null ? "2" : position.optString("level", "2"), 1);
-        EditText first = field(fields, "本副首出座位（你 0、下家 1、对家 2、上家 3）",
-                position == null ? "0" : position.optString("first", "0"), 1);
-        EditText history = field(fields, "按行动顺序逐行记：座位: 出的牌。例 1: S3 H3 ／ 2: -（不出）",
-                historyText(), 6);
-        EditText counts = field(fields, "三家剩牌数（座位 1、2、3，未知写 ?）",
-                position == null ? "? ? ?" : join(position.optJSONArray("observed_counts")).replace("null", "?"), 1);
-        TextView error = new TextView(this);
-        error.setTextColor(Color.rgb(180, 30, 30));
-        fields.addView(error);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(fields);
-        editor = new AlertDialog.Builder(this).setTitle("核对当前牌局").setView(scroll)
-                .setNegativeButton("取消", null).setPositiveButton("保存", null).create();
-        if (editor.getWindow() != null) editor.getWindow().setType(OVERLAY);
-        editor.setOnDismissListener(d -> editor = null);
-        editor.show();
-        if (editor.getWindow() != null) {
-            editor.getWindow().setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92f),
-                    WindowManager.LayoutParams.WRAP_CONTENT);
-        }
-        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+    private void inspectLocalOpening(Bitmap bitmap) {
+        if (bitmap == null) return;
+        localStatus.setText("正在手机上识别开局…");
+        localWorker.execute(() -> {
+            long startedAt = SystemClock.elapsedRealtime();
+            String status;
             try {
-                JSONObject updated = new JSONObject();
-                updated.put("level", rank.getText().toString().trim().toUpperCase(Locale.ROOT).replace("10", "T"));
-                updated.put("first", Integer.parseInt(first.getText().toString().trim()));
-                JSONArray initial = cards(hand.getText().toString());
-                if (initial.length() != 27) {
-                    throw new IllegalArgumentException("起手牌须为 27 张，当前 " + initial.length() + " 张");
-                }
-                updated.put("initial_hand", initial);
-                JSONArray rows = new JSONArray();
-                for (String line : history.getText().toString().split("\\n")) {
-                    if (line.isBlank()) continue;
-                    String[] split = line.split("[:：]", 2);
-                    if (split.length != 2) throw new IllegalArgumentException("请用“座位: 出牌”格式");
-                    rows.put(new JSONObject().put("seat", Integer.parseInt(split[0].trim()))
-                            .put("cards", cards(split[1])));
-                }
-                updated.put("history", rows);
-                JSONArray observed = new JSONArray();
-                String[] parts = counts.getText().toString().trim().split("\\s+");
-                if (parts.length != 3) throw new IllegalArgumentException("请填三家剩牌数（未知写 ?）");
-                for (String part : parts) {
-                    observed.put(part.equals("?") ? JSONObject.NULL : Integer.parseInt(part));
-                }
-                updated.put("observed_counts", observed);
-                position = updated;
-                status.setText("记录已保存，轮到你时点“推荐”。");
-                editor.dismiss();
-            } catch (Exception ex) { error.setText(ex.getMessage()); }
-        });
-    }
-
-    private EditText field(LinearLayout fields, String label, String value, int lines) {
-        TextView hint = new TextView(this);
-        hint.setText(label);
-        hint.setTextSize(13);
-        hint.setPadding(0, dp(8), 0, 0);
-        fields.addView(hint);
-        EditText edit = new EditText(this);
-        edit.setText(value);
-        edit.setTextSize(14);
-        edit.setMinLines(lines);
-        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        fields.addView(edit);
-        return edit;
-    }
-
-    private String historyText() {
-        if (position == null) return "";
-        JSONArray entries = position.optJSONArray("history");
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; entries != null && i < entries.length(); i++) {
-            JSONObject row = entries.optJSONObject(i);
-            String cards = join(row.optJSONArray("cards"));
-            text.append(row.optInt("seat")).append(": ").append(cards.isEmpty() ? "-" : cards).append('\n');
-        }
-        return text.toString();
-    }
-
-    private static JSONArray cards(String text) {
-        JSONArray result = new JSONArray();
-        for (String token : text.trim().toUpperCase(Locale.ROOT).split("[\\s,，]+")) {
-            if (!token.isEmpty() && !token.equals("-")) result.put(token.replace("10", "T"));
-        }
-        return result;
-    }
-
-    private static String join(JSONArray values) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; values != null && i < values.length(); i++) {
-            if (i > 0) out.append(' ');
-            out.append(values.optString(i, "null"));
-        }
-        return out.toString();
-    }
-
-    // --- scoring -------------------------------------------------------------
-
-    private void score() {
-        if (busy) return;
-        if (position == null) {
-            status.setText("先点“扫描”或“记牌”录入牌局。");
-            edit();
-            return;
-        }
-        busy = true;
-        status.setText("正在模拟不同出牌…");
-        advice.setText("");
-        request("/score", "application/json", position.toString().getBytes(StandardCharsets.UTF_8), result -> {
-            JSONArray choices = result.getJSONArray("recommendations");
-            status.setText("推算剩牌 你/下/对/上：" + join(result.getJSONArray("counts")));
-            StringBuilder text = new StringBuilder();
-            for (int i = 0; i < choices.length(); i++) {
-                JSONObject choice = choices.getJSONObject(i);
-                String cards = join(choice.getJSONArray("cards"));
-                text.append(i + 1).append(". ").append(cards.isEmpty() ? "不出" : cards)
-                        .append(String.format(Locale.ROOT, "  %+.2f", choice.getDouble("expected_score")))
-                        .append(String.format(Locale.ROOT, "  胜率 %.0f%%", choice.optDouble("win_probability", 0) * 100))
-                        .append('\n');
+                if (localDetector == null) localDetector = new LocalCardDetector(getApplicationContext());
+                List<String> hand = localDetector.readHand(bitmap);
+                long elapsed = SystemClock.elapsedRealtime() - startedAt;
+                Log.i("CardCapture", "Device opening: " + hand + ", elapsedMs=" + elapsed);
+                status = "端侧开局 " + hand.size() + "/27 · " + elapsed + " ms";
+            } catch (Exception error) {
+                Log.w("CardCapture", "Device opening recognition failed", error);
+                status = "端侧开局识别失败";
+            } finally {
+                bitmap.recycle();
             }
-            advice.setText(text.toString().trim());
+            String text = status;
+            ui.post(() -> { if (panel != null) localStatus.setText(text); });
         });
     }
 
-    private interface Response { void accept(JSONObject result) throws JSONException; }
+    private void finishWaiting(PendingCapture capture) {
+        if (capture.timeout != null) ui.removeCallbacks(capture.timeout);
+        pendingCapture = null;
+        setOverlaysVisible(true);
+    }
 
-    private void request(String path, String media, byte[] body, Response done) {
+    private void captureFailed(PendingCapture capture, Exception error) {
+        finishWaiting(capture);
+        busy = false;
+        Log.w("CardCapture", "Capture failed", error);
+        String failedGame = capture.newGame ? null : game;
+        long elapsedMs = SystemClock.elapsedRealtime() - capture.clickedAt;
+        worker.execute(() -> reportFailure(failedGame, "screenshot", elapsedMs, error));
+    }
+
+    private static boolean isMostlyBlack(Bitmap image) {
+        int black = 0;
+        for (int y = 0; y < 12; y++) {
+            for (int x = 0; x < 12; x++) {
+                int pixel = image.getPixel((2 * x + 1) * image.getWidth() / 24,
+                        (2 * y + 1) * image.getHeight() / 24);
+                if (Color.red(pixel) < 12 && Color.green(pixel) < 12 && Color.blue(pixel) < 12) black++;
+            }
+        }
+        return black >= 108;
+    }
+
+    private void request(String path, byte[] body, long clickedAt, String captureGame) {
         worker.execute(() -> {
             HttpURLConnection link = null;
             try {
@@ -418,43 +389,103 @@ public final class CaptureService extends Service {
                 link.setConnectTimeout(4000);
                 link.setReadTimeout(60000);
                 link.setRequestMethod("POST");
-                link.setRequestProperty("Content-Type", media);
+                link.setRequestProperty("Content-Type", "image/jpeg");
                 link.setDoOutput(true);
                 try (OutputStream out = link.getOutputStream()) { out.write(body); }
-                boolean ok = link.getResponseCode() < 400;
+                int code = link.getResponseCode();
+                long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
+                boolean ok = code >= 200 && code < 300;
                 JSONObject reply;
                 try (InputStream stream = ok ? link.getInputStream() : link.getErrorStream()) {
                     if (stream == null) throw new IOException("分析服务没有返回结果");
                     reply = new JSONObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
                 }
                 if (!ok) throw new IOException(reply.optString("detail", "请求失败"));
+                Log.i("CardCapture", "Save acknowledged in " + elapsedMs + " ms, path=" + reply.optString("path"));
                 ui.post(() -> {
                     busy = false;
                     if (panel == null) return;
                     setOverlaysVisible(true);
-                    try { done.accept(reply); }
-                    catch (JSONException ex) { status.setText("分析结果无法读取"); }
+                    game = reply.optString("game");
                 });
+                reportTiming(reply, elapsedMs);
             } catch (Exception error) {
+                long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
                 ui.post(() -> {
                     busy = false;
                     if (panel == null) return;
                     setOverlaysVisible(true);
-                    status.setText("分析失败：" + error.getMessage());
+                    Log.w("CardCapture", "Capture failed", error);
                 });
+                if (link != null) link.disconnect();
+                reportFailure(captureGame, "save", elapsedMs, error);
             } finally { if (link != null) link.disconnect(); }
         });
     }
 
+    private void reportFailure(String captureGame, String stage, long elapsedMs, Exception failure) {
+        HttpURLConnection link = null;
+        try {
+            JSONObject report = new JSONObject();
+            if (captureGame != null) report.put("game", captureGame);
+            report.put("stage", stage);
+            report.put("elapsed_ms", elapsedMs);
+            String detail = failure.getMessage();
+            if (detail == null || detail.isEmpty()) detail = failure.getClass().getSimpleName();
+            report.put("error", detail.substring(0, Math.min(detail.length(), 500)));
+            link = (HttpURLConnection) new URL(origin + "/api/mobile/captures/failure").openConnection();
+            link.setRequestMethod("POST");
+            link.setConnectTimeout(2000);
+            link.setReadTimeout(2000);
+            link.setRequestProperty("Content-Type", "application/json");
+            link.setDoOutput(true);
+            try (OutputStream out = link.getOutputStream()) {
+                out.write(report.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = link.getResponseCode();
+            if (code != 204) Log.w("CardCapture", "Failure report returned HTTP " + code);
+        } catch (Exception error) {
+            Log.w("CardCapture", "Unable to report capture failure", error);
+        } finally {
+            if (link != null) link.disconnect();
+        }
+    }
+
+    private void reportTiming(JSONObject capture, long elapsedMs) {
+        HttpURLConnection link = null;
+        try {
+            String path = "/api/mobile/captures/" + capture.getString("game") + "/"
+                    + capture.getInt("turn") + "/timing?elapsed_ms=" + elapsedMs;
+            link = (HttpURLConnection) new URL(origin + path).openConnection();
+            link.setRequestMethod("POST");
+            link.setConnectTimeout(2000);
+            link.setReadTimeout(2000);
+            int code = link.getResponseCode();
+            if (code != 204) Log.w("CardCapture", "Timing upload returned HTTP " + code);
+        } catch (Exception error) {
+            Log.w("CardCapture", "Unable to upload timing", error);
+        } finally {
+            if (link != null) link.disconnect();
+        }
+    }
+
     @Override public void onDestroy() {
         ui.removeCallbacksAndMessages(null);
-        if (editor != null) editor.dismiss();
         if (panel != null && window != null) window.removeView(panel);
         panel = null;
         if (display != null) { display.release(); display = null; }
         if (reader != null) { reader.close(); reader = null; }
         if (projection != null) { projection.stop(); projection = null; }
         worker.shutdownNow();
+        localWorker.execute(() -> {
+            if (localDetector == null) return;
+            try {
+                localDetector.close();
+            } catch (Exception error) {
+                Log.w("CardCapture", "Unable to close device model", error);
+            }
+        });
+        localWorker.shutdown();
         super.onDestroy();
     }
 }

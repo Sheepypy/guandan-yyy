@@ -1,0 +1,1820 @@
+{
+  "available_per_card": {
+    "S2": 5,
+    "S3": 5,
+    "S4": 5,
+    "S5": 4,
+    "S6": 5,
+    "S7": 4,
+    "S8": 5,
+    "S9": 5,
+    "ST": 5,
+    "SJ": 5,
+    "SQ": 5,
+    "SK": 5,
+    "SA": 5,
+    "H2": 5,
+    "H3": 4,
+    "H4": 5,
+    "H5": 4,
+    "H6": 5,
+    "H7": 8,
+    "H8": 8,
+    "H9": 6,
+    "HT": 5,
+    "HJ": 5,
+    "HQ": 5,
+    "HK": 5,
+    "HA": 5,
+    "C2": 4,
+    "C3": 5,
+    "C4": 5,
+    "C5": 6,
+    "C6": 4,
+    "C7": 5,
+    "C8": 5,
+    "C9": 5,
+    "CT": 6,
+    "CJ": 5,
+    "CQ": 5,
+    "CK": 5,
+    "CA": 5,
+    "D2": 5,
+    "D3": 4,
+    "D4": 5,
+    "D5": 9,
+    "D6": 5,
+    "D7": 5,
+    "D8": 5,
+    "D9": 4,
+    "DT": 5,
+    "DJ": 4,
+    "DQ": 5,
+    "DK": 5,
+    "DA": 5,
+    "HR": 8,
+    "SB": 7
+  },
+  "used_per_card": {
+    "S2": 4,
+    "S3": 4,
+    "S4": 4,
+    "S5": 4,
+    "S6": 4,
+    "S7": 4,
+    "S8": 4,
+    "S9": 4,
+    "ST": 4,
+    "SJ": 4,
+    "SQ": 4,
+    "SK": 4,
+    "SA": 4,
+    "H2": 4,
+    "H3": 4,
+    "H4": 4,
+    "H5": 4,
+    "H6": 4,
+    "H7": 4,
+    "H8": 4,
+    "H9": 4,
+    "HT": 4,
+    "HJ": 4,
+    "HQ": 4,
+    "HK": 4,
+    "HA": 4,
+    "C2": 4,
+    "C3": 4,
+    "C4": 4,
+    "C5": 4,
+    "C6": 4,
+    "C7": 4,
+    "C8": 4,
+    "C9": 4,
+    "CT": 4,
+    "CJ": 4,
+    "CQ": 4,
+    "CK": 4,
+    "CA": 4,
+    "D2": 4,
+    "D3": 4,
+    "D4": 4,
+    "D5": 4,
+    "D6": 4,
+    "D7": 4,
+    "D8": 4,
+    "D9": 4,
+    "DT": 4,
+    "DJ": 4,
+    "DQ": 4,
+    "DK": 4,
+    "DA": 4,
+    "HR": 7,
+    "SB": 7
+  },
+  "rank_by_color": {
+    "2_black": 8,
+    "2_red": 8,
+    "3_black": 8,
+    "3_red": 8,
+    "4_black": 8,
+    "4_red": 8,
+    "5_black": 8,
+    "5_red": 8,
+    "6_black": 8,
+    "6_red": 8,
+    "7_black": 8,
+    "7_red": 8,
+    "8_black": 8,
+    "8_red": 8,
+    "9_black": 8,
+    "9_red": 8,
+    "A_black": 8,
+    "A_red": 8,
+    "J_black": 8,
+    "J_red": 8,
+    "K_black": 8,
+    "K_red": 8,
+    "Q_black": 8,
+    "Q_red": 8,
+    "T_black": 8,
+    "T_red": 8
+  },
+  "suits": {
+    "S": 52,
+    "H": 52,
+    "C": 52,
+    "D": 52
+  },
+  "jokers": {
+    "HR": 7,
+    "SB": 7
+  },
+  "skipped": {
+    "yellow_level_heart": 7,
+    "unusable_glyph_crop": 7
+  },
+  "sources": {
+    "S2": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          2416,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          2416,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0001/20261205_232105_552232_board.png",
+        "corner": [
+          1726,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085451_588363_timed_capture.png",
+        "corner": [
+          1890,
+          815
+        ]
+      }
+    ],
+    "S3": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          2264,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2218,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2264,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          2252,
+          817
+        ]
+      }
+    ],
+    "S4": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2054,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          2088,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_091111_540173_timed_capture.png",
+        "corner": [
+          1720,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0007/20261205_234821_320034_timed_capture.png",
+        "corner": [
+          1970,
+          645
+        ]
+      }
+    ],
+    "S5": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1888,
+          647
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1958,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090806_662579_timed_capture.png",
+        "corner": [
+          1920,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1888,
+          732
+        ]
+      }
+    ],
+    "S6": [
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1758,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0009/20261206_000140_746610_timed_capture.png",
+        "corner": [
+          1557,
+          815
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232505_738381_board.png",
+        "corner": [
+          1557,
+          815
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235245_868286_timed_capture.png",
+        "corner": [
+          1971,
+          903
+        ]
+      }
+    ],
+    "S7": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1556,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1654,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1594,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1594,
+          732
+        ]
+      }
+    ],
+    "S8": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1500,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          586,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_091111_540173_timed_capture.png",
+        "corner": [
+          1060,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001755_226239_timed_capture.png",
+        "corner": [
+          1141,
+          732
+        ]
+      }
+    ],
+    "S9": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1348,
+          562
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1226,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1500,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          444,
+          817
+        ]
+      }
+    ],
+    "ST": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1196,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1266,
+          647
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1266,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234531_955440_board.png",
+        "corner": [
+          1557,
+          732
+        ]
+      }
+    ],
+    "SJ": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1196,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0001/20261205_232137_538324_board.png",
+        "corner": [
+          1390,
+          647
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084421_744932_timed_capture.png",
+        "corner": [
+          1313,
+          815
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085459_676757_timed_capture.png",
+        "corner": [
+          1390,
+          647
+        ]
+      }
+    ],
+    "SQ": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1042,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          938,
+          562
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085419_412696_timed_capture.png",
+        "corner": [
+          978,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090927_119631_timed_capture.png",
+        "corner": [
+          1475,
+          732
+        ]
+      }
+    ],
+    "SK": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          564,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          772,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          772,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          772,
+          902
+        ]
+      }
+    ],
+    "SA": [
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          608,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          608,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0007/20261205_234843_231516_timed_capture.png",
+        "corner": [
+          1061,
+          733
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001602_850759_timed_capture.png",
+        "corner": [
+          977,
+          903
+        ]
+      }
+    ],
+    "H2": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2416,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          2416,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084421_744932_timed_capture.png",
+        "corner": [
+          1974,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234358_966367_board.png",
+        "corner": [
+          2222,
+          904
+        ]
+      }
+    ],
+    "H3": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2264,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          2252,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_091135_724286_timed_capture.png",
+        "corner": [
+          1307,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0009/20261205_235831_937524_timed_capture.png",
+        "corner": [
+          2220,
+          904
+        ]
+      }
+    ],
+    "H4": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2054,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          2088,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090830_736235_timed_capture.png",
+        "corner": [
+          1891,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233154_514865_board.png",
+        "corner": [
+          1889,
+          902
+        ]
+      }
+    ],
+    "H5": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1958,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1888,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084413_679913_timed_capture.png",
+        "corner": [
+          1805,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081942_168080_timed_capture.png",
+        "corner": [
+          1805,
+          904
+        ]
+      }
+    ],
+    "H6": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1806,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1758,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233458_893166_board.png",
+        "corner": [
+          1475,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0007/20261205_234843_231516_timed_capture.png",
+        "corner": [
+          1890,
+          903
+        ]
+      }
+    ],
+    "H7": [
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1594,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085419_412696_timed_capture.png",
+        "corner": [
+          1637,
+          814
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000618_068015_timed_capture.png",
+        "corner": [
+          1310,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090854_976814_timed_capture.png",
+        "corner": [
+          1143,
+          901
+        ]
+      }
+    ],
+    "H8": [
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1430,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001747_151308_timed_capture.png",
+        "corner": [
+          1228,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085419_412696_timed_capture.png",
+        "corner": [
+          1473,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0001/20261205_232145_623789_board.png",
+        "corner": [
+          1308,
+          903
+        ]
+      }
+    ],
+    "H9": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1348,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1226,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1500,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234333_403500_board.png",
+        "corner": [
+          1637,
+          903
+        ]
+      }
+    ],
+    "HT": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1348,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1266,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001634_974155_timed_capture.png",
+        "corner": [
+          977,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235508_791206_timed_capture.png",
+        "corner": [
+          1554,
+          903
+        ]
+      }
+    ],
+    "HJ": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1042,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          896,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234627_977696_board.png",
+        "corner": [
+          1474,
+          904
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0001/20261205_232129_684526_board.png",
+        "corner": [
+          1472,
+          905
+        ]
+      }
+    ],
+    "HQ": [
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          938,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          938,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000618_068015_timed_capture.png",
+        "corner": [
+          978,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233218_704170_board.png",
+        "corner": [
+          978,
+          902
+        ]
+      }
+    ],
+    "HK": [
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234342_407064_board.png",
+        "corner": [
+          976,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235430_058072_timed_capture.png",
+        "corner": [
+          977,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090814_759613_timed_capture.png",
+        "corner": [
+          773,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000506_238829_timed_capture.png",
+        "corner": [
+          645,
+          903
+        ]
+      }
+    ],
+    "HA": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          738,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          608,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          608,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081830_048408_timed_capture.png",
+        "corner": [
+          1311,
+          902
+        ]
+      }
+    ],
+    "C2": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          398,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235558_498273_timed_capture.png",
+        "corner": [
+          1394,
+          904
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0005/20261205_234151_888748_board.png",
+        "corner": [
+          1809,
+          904
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090303_915751_timed_capture.png",
+        "corner": [
+          398,
+          815
+        ]
+      }
+    ],
+    "C3": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          2264,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          2252,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001554_743127_timed_capture.png",
+        "corner": [
+          1971,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000732_420658_timed_capture.png",
+        "corner": [
+          1389,
+          732
+        ]
+      }
+    ],
+    "C4": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2054,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2112,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233458_893166_board.png",
+        "corner": [
+          1142,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084205_280111_timed_capture.png",
+        "corner": [
+          2086,
+          733
+        ]
+      }
+    ],
+    "C5": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1958,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1888,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1922,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233458_893166_board.png",
+        "corner": [
+          1307,
+          819
+        ]
+      }
+    ],
+    "C6": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1722,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1806,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1758,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1758,
+          817
+        ]
+      }
+    ],
+    "C7": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1654,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1654,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0007/20261205_234843_231516_timed_capture.png",
+        "corner": [
+          1722,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001458_590741_timed_capture.png",
+        "corner": [
+          1639,
+          903
+        ]
+      }
+    ],
+    "C8": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1392,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          586,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001747_151308_timed_capture.png",
+        "corner": [
+          1227,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085419_412696_timed_capture.png",
+        "corner": [
+          1473,
+          733
+        ]
+      }
+    ],
+    "C9": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1348,
+          647
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1226,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          444,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085459_676757_timed_capture.png",
+        "corner": [
+          1557,
+          815
+        ]
+      }
+    ],
+    "CT": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1196,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1060,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1348,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1266,
+          732
+        ]
+      }
+    ],
+    "CJ": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1196,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1102,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1102,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235508_791206_timed_capture.png",
+        "corner": [
+          1390,
+          733
+        ]
+      }
+    ],
+    "CQ": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          730,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          938,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084205_280111_timed_capture.png",
+        "corner": [
+          1102,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0009/20261205_235823_871530_timed_capture.png",
+        "corner": [
+          1225,
+          732
+        ]
+      }
+    ],
+    "CK": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          564,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232505_738381_board.png",
+        "corner": [
+          894,
+          733
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234627_977696_board.png",
+        "corner": [
+          1142,
+          815
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085427_412034_timed_capture.png",
+        "corner": [
+          895,
+          901
+        ]
+      }
+    ],
+    "CA": [
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          608,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0009/20261206_000140_746610_timed_capture.png",
+        "corner": [
+          1228,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084421_744932_timed_capture.png",
+        "corner": [
+          977,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232514_339991_board.png",
+        "corner": [
+          977,
+          901
+        ]
+      }
+    ],
+    "D2": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          398,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2416,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          2416,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0015/20261206_085451_588363_timed_capture.png",
+        "corner": [
+          1891,
+          904
+        ]
+      }
+    ],
+    "D3": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2218,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2264,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          2252,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          2218,
+          902
+        ]
+      }
+    ],
+    "D4": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          2112,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          2112,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001747_151308_timed_capture.png",
+        "corner": [
+          895,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081749_729796_timed_capture.png",
+        "corner": [
+          1888,
+          904
+        ]
+      }
+    ],
+    "D5": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1958,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1922,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084413_679913_timed_capture.png",
+        "corner": [
+          1804,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081942_168080_timed_capture.png",
+        "corner": [
+          1804,
+          818
+        ]
+      }
+    ],
+    "D6": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1806,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1722,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081757_806172_timed_capture.png",
+        "corner": [
+          1888,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0007/20261205_234947_484183_timed_capture.png",
+        "corner": [
+          1638,
+          815
+        ]
+      }
+    ],
+    "D7": [
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1594,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          1594,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232505_738381_board.png",
+        "corner": [
+          1388,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234333_403500_board.png",
+        "corner": [
+          1970,
+          903
+        ]
+      }
+    ],
+    "D8": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1500,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          1392,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233346_749610_board.png",
+        "corner": [
+          1636,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0003/20261205_232946_037690_board.png",
+        "corner": [
+          1141,
+          901
+        ]
+      }
+    ],
+    "D9": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1348,
+          732
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1500,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233442_837125_board.png",
+        "corner": [
+          1309,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          1348,
+          817
+        ]
+      }
+    ],
+    "DT": [
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          1348,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0022/20261206_092729_237934_opening.png",
+        "corner": [
+          1266,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234531_955440_board.png",
+        "corner": [
+          1553,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233146_431798_board.png",
+        "corner": [
+          1475,
+          733
+        ]
+      }
+    ],
+    "DJ": [
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          896,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235508_791206_timed_capture.png",
+        "corner": [
+          1392,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234627_977696_board.png",
+        "corner": [
+          1476,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0005/20261205_234151_888748_board.png",
+        "corner": [
+          1310,
+          818
+        ]
+      }
+    ],
+    "DQ": [
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          938,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090846_956472_timed_capture.png",
+        "corner": [
+          977,
+          901
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000513_885918_timed_capture.png",
+        "corner": [
+          894,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081950_188927_timed_capture.png",
+        "corner": [
+          1389,
+          817
+        ]
+      }
+    ],
+    "DK": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          890,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0017/20261206_090255_848742_opening.png",
+        "corner": [
+          564,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          890,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0010/20261206_000506_238829_timed_capture.png",
+        "corner": [
+          646,
+          819
+        ]
+      }
+    ],
+    "DA": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          738,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          738,
+          817
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0005/20261205_234200_756695_board.png",
+        "corner": [
+          1061,
+          816
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234515_947358_board.png",
+        "corner": [
+          893,
+          815
+        ]
+      }
+    ],
+    "HR": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          280,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0020/20261206_091805_188685_opening.png",
+        "corner": [
+          280,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0016/20261206_085800_906042_opening.png",
+        "corner": [
+          280,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0006/20261205_234358_966367_board.png",
+        "corner": [
+          397,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0013/20261206_084213_278271_timed_capture.png",
+        "corner": [
+          280,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0012/20261206_081918_022570_timed_capture.png",
+        "corner": [
+          728,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001538_734421_timed_capture.png",
+        "corner": [
+          397,
+          905
+        ]
+      }
+    ],
+    "SB": [
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232209_373114_opening.png",
+        "corner": [
+          432,
+          902
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0009/20261205_235816_156783_timed_capture.png",
+        "corner": [
+          480,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0004/20261205_233146_431798_board.png",
+        "corner": [
+          318,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0011/20261206_001538_734421_timed_capture.png",
+        "corner": [
+          563,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0018/20261206_090758_594348_timed_capture.png",
+        "corner": [
+          281,
+          904
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0008/20261205_235358_075648_timed_capture.png",
+        "corner": [
+          479,
+          903
+        ]
+      },
+      {
+        "image": "dataset-capture/train/game_0002/20261205_232217_364537_board.png",
+        "corner": [
+          443,
+          902
+        ]
+      }
+    ]
+  }
+}

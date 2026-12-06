@@ -1,0 +1,226 @@
+[
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100903_884099_sample.png",
+    "expected": {
+      "self": [
+        "H4"
+      ],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "actual": {
+      "self": [],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": true,
+      "left": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100924_367020_sample.png",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "CK"
+      ]
+    },
+    "actual": {
+      "self": [],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "same_seats": {
+      "self": true,
+      "right": false,
+      "opposite": true,
+      "left": false
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100946_229978_sample.png",
+    "expected": {
+      "self": [
+        "SJ",
+        "SJ"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ],
+      "opposite": [],
+      "left": [
+        "ST",
+        "ST"
+      ]
+    },
+    "actual": {
+      "self": [
+        "C5"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ],
+      "opposite": [
+        "CJ",
+        "SJ"
+      ],
+      "left": [
+        "ST",
+        "ST",
+        "S6",
+        "C7",
+        "D7"
+      ]
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": false,
+      "left": false
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101021_905864_sample.png",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "actual": {
+      "self": [
+        "C5",
+        "C7",
+        "C5"
+      ],
+      "right": [],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": true,
+      "left": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101107_480848_sample.png",
+    "expected": {
+      "self": [
+        "DQ"
+      ],
+      "right": [
+        "DA"
+      ],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "actual": {
+      "self": [
+        "S5"
+      ],
+      "right": [
+        "DA"
+      ],
+      "opposite": [
+        "S8",
+        "SB"
+      ],
+      "left": []
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": false,
+      "left": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101130_325490_sample.png",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "C9",
+        "CT",
+        "CJ",
+        "CQ",
+        "CK"
+      ]
+    },
+    "actual": {
+      "self": [
+        "S3"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "C9",
+        "C9",
+        "CJ",
+        "C8",
+        "CK"
+      ]
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": true,
+      "left": false
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101151_713939_sample.png",
+    "expected": {
+      "self": [
+        "H9",
+        "S9"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": []
+    },
+    "actual": {
+      "self": [
+        "DT"
+      ],
+      "right": [],
+      "opposite": [
+        "H3",
+        "H3",
+        "S3"
+      ],
+      "left": []
+    },
+    "same_seats": {
+      "self": false,
+      "right": true,
+      "opposite": false,
+      "left": true
+    }
+  }
+]

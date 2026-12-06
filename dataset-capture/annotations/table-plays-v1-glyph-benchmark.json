@@ -1,0 +1,886 @@
+[
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100903_884099_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [
+        "H4"
+      ],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "baseline": {
+      "self": [],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        "H4"
+      ],
+      "left": [],
+      "right": [
+        "C5"
+      ]
+    },
+    "candidate_committed": {
+      "self": [
+        "H4"
+      ],
+      "right": [
+        "C5"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100924_367020_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": [
+        "CK"
+      ]
+    },
+    "baseline": {
+      "self": [],
+      "right": [
+        "C5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        null
+      ],
+      "left": [
+        "CK"
+      ],
+      "right": [
+        "C5"
+      ]
+    },
+    "candidate_committed": {
+      "left": [
+        "CK"
+      ],
+      "right": [
+        "C5"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": false
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_100946_229978_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [
+        "SJ",
+        "SJ"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ],
+      "opposite": [],
+      "left": [
+        "ST",
+        "ST"
+      ]
+    },
+    "baseline": {
+      "self": [
+        "C5"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ],
+      "opposite": [
+        "CJ",
+        "SJ"
+      ],
+      "left": [
+        "ST",
+        "ST",
+        "S6",
+        "C7",
+        "D7"
+      ]
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        "SJ",
+        "SJ"
+      ],
+      "left": [
+        "ST",
+        "ST"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ]
+    },
+    "candidate_committed": {
+      "self": [
+        "SJ",
+        "SJ"
+      ],
+      "left": [
+        "ST",
+        "ST"
+      ],
+      "right": [
+        "DK",
+        "SK"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": false,
+        "left": false
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101021_905864_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "baseline": {
+      "self": [
+        "C5",
+        "C7",
+        "C5"
+      ],
+      "right": [],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [
+        "SB"
+      ],
+      "self": [],
+      "left": [],
+      "right": []
+    },
+    "candidate_committed": {
+      "opposite": [
+        "SB"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101107_480848_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [
+        "DQ"
+      ],
+      "right": [
+        "DA"
+      ],
+      "opposite": [
+        "SB"
+      ],
+      "left": []
+    },
+    "baseline": {
+      "self": [
+        "S5"
+      ],
+      "right": [
+        "DA"
+      ],
+      "opposite": [
+        "S8",
+        "SB"
+      ],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [
+        "SB"
+      ],
+      "self": [
+        "DQ"
+      ],
+      "left": [],
+      "right": [
+        "DA"
+      ]
+    },
+    "candidate_committed": {
+      "opposite": [
+        "SB"
+      ],
+      "self": [
+        "DQ"
+      ],
+      "right": [
+        "DA"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": false,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101130_325490_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "C9",
+        "CT",
+        "CJ",
+        "CQ",
+        "CK"
+      ]
+    },
+    "baseline": {
+      "self": [
+        "S3"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "C9",
+        "C9",
+        "CJ",
+        "C8",
+        "CK"
+      ]
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        null
+      ],
+      "left": [
+        "C9",
+        "CT",
+        "CJ",
+        "CQ",
+        "CK"
+      ],
+      "right": []
+    },
+    "candidate_committed": {
+      "left": [
+        "C9",
+        "CT",
+        "CJ",
+        "CQ",
+        "CK"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": true,
+        "left": false
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0002/20261206_101151_713939_sample.png",
+    "split": "test",
+    "expected": {
+      "self": [
+        "H9",
+        "S9"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": []
+    },
+    "baseline": {
+      "self": [
+        "DT"
+      ],
+      "right": [],
+      "opposite": [
+        "H3",
+        "H3",
+        "S3"
+      ],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        "H9",
+        "S9"
+      ],
+      "left": [],
+      "right": []
+    },
+    "candidate_committed": {
+      "self": [
+        "H9",
+        "S9"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": false,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095452_372615_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [],
+      "right": [
+        "H5",
+        "S5"
+      ],
+      "opposite": [
+        "DQ",
+        "CQ"
+      ],
+      "left": [
+        "HK",
+        "HK"
+      ]
+    },
+    "baseline": {
+      "self": [],
+      "right": [
+        "H5",
+        "S5"
+      ],
+      "opposite": [
+        "DQ",
+        "CQ"
+      ],
+      "left": [
+        "HK"
+      ]
+    },
+    "candidate": {
+      "opposite": [
+        "DQ",
+        "CQ"
+      ],
+      "self": [
+        null
+      ],
+      "left": [
+        "HK",
+        "HK"
+      ],
+      "right": [
+        "H5",
+        "S5"
+      ]
+    },
+    "candidate_committed": {
+      "opposite": [
+        "DQ",
+        "CQ"
+      ],
+      "left": [
+        "HK",
+        "HK"
+      ],
+      "right": [
+        "H5",
+        "S5"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": false
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095511_798202_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "H3",
+        "H3",
+        "C3",
+        "C4",
+        "S4"
+      ]
+    },
+    "baseline": {
+      "self": [],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "H3",
+        "H3",
+        "C3",
+        "C4",
+        "S4"
+      ]
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [],
+      "left": [
+        "H3",
+        "H3",
+        "C3",
+        "C4",
+        "S4"
+      ],
+      "right": []
+    },
+    "candidate_committed": {
+      "left": [
+        "H3",
+        "H3",
+        "C3",
+        "C4",
+        "S4"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095550_675534_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [
+        "HQ",
+        "HQ",
+        "CQ",
+        "SQ"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "H7",
+        "D7",
+        "S7"
+      ]
+    },
+    "baseline": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "H9",
+        "H9",
+        "C9",
+        "S9"
+      ],
+      "left": [
+        "H7",
+        "H7",
+        "S7"
+      ]
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        "HQ",
+        "HQ",
+        "CQ",
+        "SQ"
+      ],
+      "left": [
+        "H7",
+        "D7",
+        "S7"
+      ],
+      "right": []
+    },
+    "candidate_committed": {
+      "self": [
+        "HQ",
+        "HQ",
+        "CQ",
+        "SQ"
+      ],
+      "left": [
+        "H7",
+        "D7",
+        "S7"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": false,
+        "left": false
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095620_035684_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "H7",
+        "H8",
+        "H9",
+        "CT",
+        "CJ"
+      ],
+      "left": []
+    },
+    "baseline": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "D7",
+        "H8",
+        "CT",
+        "CJ"
+      ],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [
+        "H7",
+        "H8",
+        "H9",
+        "CT",
+        "CJ"
+      ],
+      "self": [
+        null
+      ],
+      "left": [],
+      "right": []
+    },
+    "candidate_committed": {
+      "opposite": [
+        "H7",
+        "H8",
+        "H9",
+        "CT",
+        "CJ"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": false,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095659_266637_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [],
+      "right": [
+        "S9",
+        "ST",
+        "SJ",
+        "H6",
+        "SK"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "baseline": {
+      "self": [
+        "S5"
+      ],
+      "right": [
+        "ST",
+        "ST",
+        "S5"
+      ],
+      "opposite": [],
+      "left": []
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        null
+      ],
+      "left": [],
+      "right": [
+        "S9",
+        "ST",
+        "SJ",
+        "H6",
+        "SK"
+      ]
+    },
+    "candidate_committed": {
+      "right": [
+        "S9",
+        "ST",
+        "SJ",
+        "H6",
+        "SK"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": false,
+        "opposite": true,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  },
+  {
+    "image": "dataset-capture/test/game_0001/20261206_095728_832078_sample.png",
+    "split": "holdout",
+    "expected": {
+      "self": [
+        "S8"
+      ],
+      "right": [],
+      "opposite": [],
+      "left": [
+        "C5"
+      ]
+    },
+    "baseline": {
+      "self": [],
+      "right": [],
+      "opposite": [
+        "S8"
+      ],
+      "left": [
+        "C5"
+      ]
+    },
+    "candidate": {
+      "opposite": [],
+      "self": [
+        "S8"
+      ],
+      "left": [
+        "C5"
+      ],
+      "right": []
+    },
+    "candidate_committed": {
+      "self": [
+        "S8"
+      ],
+      "left": [
+        "C5"
+      ]
+    },
+    "baseline_correct": {
+      "seats": {
+        "self": false,
+        "right": true,
+        "opposite": false,
+        "left": true
+      },
+      "frame": false
+    },
+    "candidate_correct": {
+      "seats": {
+        "self": true,
+        "right": true,
+        "opposite": true,
+        "left": true
+      },
+      "frame": true
+    }
+  }
+]
