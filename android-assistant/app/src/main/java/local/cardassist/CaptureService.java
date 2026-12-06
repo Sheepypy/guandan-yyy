@@ -6,10 +6,17 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
@@ -28,7 +35,12 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
+import android.widget.Toast;
+
+import java.util.HashMap;
+import java.util.Map;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -47,14 +59,20 @@ import java.util.concurrent.Executors;
 
 public final class CaptureService extends Service {
     private static final int OVERLAY = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
-    private static final long DRAG_LONG_PRESS_MS = 450;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService localWorker = Executors.newSingleThreadExecutor();
     private LocalCardDetector localDetector;
-    private TextView localStatus;
-    private TextView localDetails;
+    private GridLayout counterGrid;
+    private LinearLayout seatsColumn;
+    /** Last rendered unseen counts per column key, used to flash changed numbers. */
+    private Map<String, Integer> prevUnseen;
+    private boolean fullCounter;
+    private JSONObject lastTracking;
+    /** Address of the connected backend, or null while disconnected; read by the main page. */
+    private static volatile String backend;
+    private static volatile boolean running;
     private boolean hasLocalOpening;
     private WindowManager window;
     private MediaProjection projection;
@@ -65,7 +83,9 @@ public final class CaptureService extends Service {
     private String game;
     private String origin = "http://127.0.0.1:8013";
     private boolean busy;
+    private boolean connected;
     private static final long FRAME_TIMEOUT_MS = 180;
+    private static final long RETRY_BACKEND_MS = 8000;
     private static final long RECOVERY_TIMEOUT_MS = 600;
     private PendingCapture pendingCapture;
 
@@ -90,6 +110,7 @@ public final class CaptureService extends Service {
             return START_NOT_STICKY;
         }
         if (projection != null) return START_NOT_STICKY;
+        running = true;
         origin = getSharedPreferences("assistant", MODE_PRIVATE)
                 .getString("server", origin).replaceAll("/+$", "");
         try {
@@ -151,7 +172,7 @@ public final class CaptureService extends Service {
     private void showPanel() {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(6), dp(4), dp(6), dp(4));
+        panel.setPadding(dp(4), dp(3), dp(4), dp(3));
         GradientDrawable background = new GradientDrawable();
         background.setColor(Color.argb(180, 248, 248, 248));
         background.setCornerRadius(dp(8));
@@ -160,39 +181,91 @@ public final class CaptureService extends Service {
 
         LinearLayout actions = new LinearLayout(this);
         button(actions, "开局", () -> scan(true));
-        button(actions, "出牌", () -> scan(false));
+        button(actions, "记牌", () -> scan(false));
         button(actions, "关闭", this::stopSelf);
         panel.addView(actions);
-        localStatus = new TextView(this);
-        localStatus.setTextSize(11);
-        localStatus.setText("手机记牌 · 待开局");
-        panel.addView(localStatus);
-        localDetails = new TextView(this);
-        localDetails.setTextSize(11);
-        localDetails.setVisibility(View.GONE);
-        panel.addView(localDetails);
-        localStatus.setOnClickListener(v -> localDetails.setVisibility(
-                localDetails.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        installDragTouch(localStatus);
 
-        placement = new WindowManager.LayoutParams(dp(208), -2, OVERLAY,
+        LinearLayout counterRow = new LinearLayout(this);
+        counterRow.setOrientation(LinearLayout.HORIZONTAL);
+        counterRow.setGravity(Gravity.CENTER_VERTICAL);
+        counterGrid = new GridLayout(this);
+        counterGrid.setColumnCount(8);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setColor(Color.TRANSPARENT);
+        counterGrid.setBackground(frame);
+        counterGrid.setPadding(0, 0, 0, 0);
+        counterRow.addView(counterGrid);
+
+        seatsColumn = new LinearLayout(this);
+        seatsColumn.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable seatsBackground = new GradientDrawable();
+        seatsBackground.setColor(Color.argb(140, 248, 248, 248));
+        seatsBackground.setCornerRadius(dp(4));
+        seatsBackground.setStroke(dp(1), CELL_LINE);
+        seatsColumn.setBackground(seatsBackground);
+        seatsColumn.setPadding(dp(3), dp(2), dp(3), dp(2));
+        LinearLayout.LayoutParams seatsParams = new LinearLayout.LayoutParams(dp(34), -2);
+        seatsParams.setMargins(dp(2), 0, 0, 0);
+        counterRow.addView(seatsColumn, seatsParams);
+        panel.addView(counterRow);
+        // GridLayout is not clickable by itself; without this the touch listener
+        // only sees ACTION_DOWN and the tap-to-toggle never fires.
+        counterGrid.setClickable(true);
+        installDragTouch(counterGrid, this::toggleCounter);
+        renderCounter(null);
+
+        // 8 cells × 23dp + seats column 65dp + panel padding 12dp
+        // 8 cells × 21dp + seats 36dp + padding ≈ 212dp.
+        Point size = new Point();
+        window.getDefaultDisplay().getRealSize(size);
+        SharedPreferences prefs = getSharedPreferences("assistant", MODE_PRIVATE);
+        placement = new WindowManager.LayoutParams(dp(212), -2, OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
         placement.gravity = Gravity.TOP | Gravity.LEFT;
-        placement.x = getSharedPreferences("assistant", MODE_PRIVATE).getInt("overlay_x", dp(6));
-        placement.y = getSharedPreferences("assistant", MODE_PRIVATE).getInt("overlay_y", dp(64));
+        if (prefs.getBoolean("placed_v3", false)) {
+            placement.x = prefs.getInt("overlay_x", dp(6));
+            placement.y = prefs.getInt("overlay_y", dp(6));
+        } else {
+            placement.x = Math.round(size.x * 0.205f);
+            placement.y = Math.round(size.y * 0.02f);
+            prefs.edit().putBoolean("placed_v3", true).apply();
+        }
 
         panel.setClickable(true);
-        installDragTouch(panel);
+        installDragTouch(panel, null);
         window.addView(panel, placement);
+        checkBackend();
     }
 
-    private void installDragTouch(View target) {
+    private void checkBackend() {
+        new Thread(() -> {
+            String found = ServerFinder.find(getSharedPreferences("assistant", MODE_PRIVATE));
+            ui.post(() -> {
+                if (panel == null) return;
+                if (found != null) {
+                    origin = found;
+                    getSharedPreferences("assistant", MODE_PRIVATE).edit().putString("server", found).apply();
+                }
+                setBackend(found != null);
+            });
+        }, "backend-finder").start();
+    }
+
+    private void setBackend(boolean ok) {
+        connected = ok;
+        backend = ok ? origin : null;
+        if (!ok) ui.postDelayed(this::checkBackend, RETRY_BACKEND_MS);
+    }
+
+    static String backend() { return backend; }
+
+    static boolean isRunning() { return running; }
+
+    private void installDragTouch(View target, Runnable onTap) {
         final float[] down = new float[2];
         final int[] origin = new int[2];
         final boolean[] dragging = new boolean[1];
-        final Runnable[] longPress = new Runnable[1];
         int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
-        longPress[0] = () -> dragging[0] = true;
 
         target.setOnTouchListener((view, event) -> {
             switch (event.getActionMasked()) {
@@ -202,16 +275,13 @@ public final class CaptureService extends Service {
                     origin[0] = placement.x;
                     origin[1] = placement.y;
                     dragging[0] = false;
-                    ui.postDelayed(longPress[0], DRAG_LONG_PRESS_MS);
                     return false;
                 case MotionEvent.ACTION_MOVE:
                     if (!dragging[0]) {
                         float dx = event.getRawX() - down[0];
                         float dy = event.getRawY() - down[1];
-                        if (dx * dx + dy * dy > touchSlop * touchSlop) {
-                            ui.removeCallbacks(longPress[0]);
-                        }
-                        return false;
+                        if (dx * dx + dy * dy < touchSlop * touchSlop) return false;
+                        dragging[0] = true;
                     }
                     Point size = new Point();
                     window.getDefaultDisplay().getRealSize(size);
@@ -223,9 +293,12 @@ public final class CaptureService extends Service {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    ui.removeCallbacks(longPress[0]);
                     boolean wasDragging = dragging[0];
                     dragging[0] = false;
+                    if (!wasDragging && onTap != null) {
+                        onTap.run();
+                        return false;
+                    }
                     if (wasDragging) {
                         getSharedPreferences("assistant", MODE_PRIVATE).edit()
                                 .putInt("overlay_x", placement.x)
@@ -242,14 +315,14 @@ public final class CaptureService extends Service {
     private void button(LinearLayout row, String label, Runnable action) {
         Button button = new Button(this);
         button.setText(label);
-        button.setTextSize(12);
+        button.setTextSize(10);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setPadding(0, 0, 0, 0);
         button.setAllCaps(false);
         button.setOnClickListener(v -> action.run());
-        installDragTouch(button);
-        row.addView(button, new LinearLayout.LayoutParams(0, dp(40), 1));
+        installDragTouch(button, null);
+        row.addView(button, new LinearLayout.LayoutParams(0, dp(24), 1));
     }
 
     // --- capture -------------------------------------------------------------
@@ -339,8 +412,7 @@ public final class CaptureService extends Service {
     }
 
     private void inspectLocal(byte[] jpeg, boolean opening) {
-        if (opening) hasLocalOpening = false;
-        localStatus.setText("手机正在识别…");
+        if (opening) { hasLocalOpening = false; prevUnseen = null; }
         localWorker.execute(() -> {
             long startedAt = SystemClock.elapsedRealtime();
             try {
@@ -358,59 +430,270 @@ public final class CaptureService extends Service {
                 Log.w("CardCapture", "Device recognition failed", error);
                 ui.post(() -> {
                     busy = false;
-                    if (panel != null) localStatus.setText("手机识别失败 · 请查看日志");
+                    Toast.makeText(this, "识别失败，请重试", Toast.LENGTH_SHORT).show();
                 });
             }
         });
     }
 
     private void showLocalTracking(JSONObject result, JSONObject tracking, long elapsed) {
-        String status = result.optString("status");
         if (tracking == null || !tracking.optBoolean("initialized")) {
-            localStatus.setText(status + " · " + elapsed + " ms");
-            localDetails.setText("");
+            String status = result.optString("status");
+            if (!status.isEmpty()) Toast.makeText(this, status, Toast.LENGTH_SHORT).show();
+            renderCounter(null);
             return;
         }
-        String level = rankLabel(tracking.optString("level"));
-        localStatus.setText("级 " + level + " · 未见 " + tracking.optInt("unseen_total")
-                + " 张 · " + elapsed + " ms");
-        JSONObject unseen = tracking.optJSONObject("unseen");
-        StringBuilder details = new StringBuilder();
-        for (char rank : "AKQJT98765432".toCharArray()) {
-            int total = 0;
-            for (char suit : "SHCD".toCharArray()) total += unseen.optInt("" + suit + rank);
-            details.append(rankLabel(String.valueOf(rank))).append(':').append(total).append("  ");
+        renderCounter(tracking);
+    }
+
+    private static final int INK = Color.rgb(0x18, 0x37, 0x2e);
+    private static final int RED = Color.rgb(0xb5, 0x2c, 0x39);
+    private static final int CELL_LINE = Color.rgb(0xdc, 0xe6, 0xdf);
+    private static final int WILD_INK = Color.rgb(0x85, 0x53, 0x1c);
+    private static final int WHITE_BG = Color.argb(200, 0xfb, 0xfc, 0xfb);
+    private static final int BORDER_FLASH = Color.rgb(0xf0, 0x8c, 0x00);
+    private static final int ORANGE = Color.rgb(0xd9, 0x6c, 0x00);
+    private static final int GRAY = Color.rgb(0x8a, 0x94, 0x8e);
+    private static final int WILD_MARK = Color.rgb(0xf0, 0xc8, 0x6e);
+    private static final String INVENTORY_RANKS = "AKQJT98765432";
+
+    /** 简洁版 2×8: ♥ 大 小 A K Q J 10 / 9…2; 完整版 3×5: 大 小 A K Q / J 10 9 8 7 / 6…2. */
+    private void renderCounter(JSONObject tracking) {
+        lastTracking = tracking;
+        counterGrid.removeAllViews();
+        if (tracking == null) {
+            renderSeats(null);
+            return;
         }
-        details.append("大王:").append(unseen.optInt("HR"))
-                .append(" 小王:").append(unseen.optInt("SB"));
-        JSONObject history = tracking.optJSONObject("history");
-        String[] seats = {"self", "right", "opposite", "left"};
-        String[] names = {"自己", "右家", "对家", "左家"};
-        for (int i = 0; i < seats.length; i++) {
-            JSONArray events = history.optJSONArray(seats[i]);
-            if (events == null || events.length() == 0) continue;
-            JSONObject event = events.optJSONObject(events.length() - 1);
-            details.append("\n").append(names[i]).append(" · ").append(event.optInt("turn")).append("轮 ");
-            JSONArray cards = event.optJSONArray("cards");
-            if (cards != null && cards.length() > 0) {
-                for (int j = 0; j < cards.length(); j++) details.append(cardLabel(cards.optString(j, ""))).append(' ');
-            } else {
-                String state = event.optString("status");
-                details.append(state.equals("pass") ? "不出" : state.equals("pending") ? "待确认" : "未知");
+        JSONObject unseen = tracking.optJSONObject("unseen");
+        String level = tracking.optString("level");
+        Map<String, Integer> current = new HashMap<>();
+        for (char suit : "SHCD".toCharArray()) {
+            for (char rank : INVENTORY_RANKS.toCharArray()) {
+                current.put("" + suit + rank, unseen.optInt("" + suit + rank));
             }
         }
-        localDetails.setText(details);
+        current.put("wild", unseen.optInt("H" + level));
+        current.put("HR", unseen.optInt("HR"));
+        current.put("SB", unseen.optInt("SB"));
+        counterGrid.setColumnCount(fullCounter ? 5 : 8);
+        if (fullCounter) {
+            String[] order = {"HR", "SB", "A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"};
+            for (int i = 0; i < order.length; i++) {
+                counterGrid.addView(fullCell(i / 5, i % 5, order[i], level, unseen, current));
+            }
+        } else {
+            int wildCount = unseen.optInt("H" + level);
+            counterGrid.addView(inventoryCell(0, 0, "♥", wildCount, WILD_INK, true, false, changed(current, "wild")));
+            counterGrid.addView(inventoryCell(0, 1, "大", unseen.optInt("HR"), RED, false, false, changed(current, "HR")));
+            counterGrid.addView(inventoryCell(0, 2, "小", unseen.optInt("SB"), INK, false, false, changed(current, "SB")));
+            int column = 3;
+            for (char rank : INVENTORY_RANKS.toCharArray()) {
+                boolean isLevel = String.valueOf(rank).equals(level);
+                // Same split as the backend: the heart level card lives in the ♥ cell,
+                // the other three suits stay in the rank column.
+                int total = 0;
+                for (char suit : "SHCD".toCharArray()) {
+                    if (isLevel && suit == 'H') continue;
+                    total += unseen.optInt("" + suit + rank);
+                }
+                String key = "rank:" + rank;
+                current.put(key, total);
+                counterGrid.addView(inventoryCell(column / 8, column % 8, rankLabel(String.valueOf(rank)), total, INK, false, isLevel, changed(current, key)));
+                column++;
+            }
+        }
+        prevUnseen = current;
+        renderSeats(tracking.optJSONObject("history"));
+    }
+
+    private void toggleCounter() {
+        fullCounter = !fullCounter;
+        if (panel != null && placement != null) {
+            placement.width = dp(fullCounter ? 274 : 212);
+            window.updateViewLayout(panel, placement);
+        }
+        renderCounter(lastTracking);
+    }
+
+    /** Full counter cell: rank on top, then the four suit counts; jokers show a single count. */
+    private View fullCell(int row, int column, String rank, String level, JSONObject unseen,
+                          Map<String, Integer> current) {
+        boolean isJoker = rank.equals("HR") || rank.equals("SB");
+        boolean isLevel = !isJoker && rank.equals(level);
+        boolean changedAny = isJoker ? changed(current, rank) : anySuitChanged(current, rank);
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setBackground(cellBackground(false, isLevel, changedAny));
+        GridLayout.LayoutParams placement = new GridLayout.LayoutParams(
+                GridLayout.spec(row), GridLayout.spec(column));
+        placement.width = dp(44);
+        placement.height = dp(28);
+        placement.setMargins(dp(1), dp(1), dp(1), dp(1));
+        cell.setLayoutParams(placement);
+
+        TextView label = new TextView(this);
+        label.setText(isJoker ? (rank.equals("HR") ? "大" : "小") : rankLabel(rank));
+        label.setTextSize(8);
+        label.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        label.setTextColor(rank.equals("HR") ? RED : INK);
+        label.setGravity(Gravity.CENTER);
+        label.setIncludeFontPadding(false);
+        cell.addView(label, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        if (isJoker) {
+            int amount = unseen.optInt(rank);
+            cell.addView(flashableCount(amount, 12), new LinearLayout.LayoutParams(-1, 0, 2));
+            return cell;
+        }
+
+        LinearLayout suits = new LinearLayout(this);
+        suits.setOrientation(LinearLayout.HORIZONTAL);
+        for (char suit : "SHCD".toCharArray()) {
+            String code = "" + suit + rank;
+            LinearLayout sub = new LinearLayout(this);
+            sub.setOrientation(LinearLayout.VERTICAL);
+            if (code.equals("H" + level)) sub.setBackgroundColor(WILD_MARK);
+            int suitIndex = "SHCD".indexOf(suit);
+            TextView symbol = new TextView(this);
+            symbol.setText("♠♥♣♦".substring(suitIndex, suitIndex + 1));
+            symbol.setTextSize(6);
+            symbol.setTextColor("HD".indexOf(suit) >= 0 ? RED : INK);
+            symbol.setGravity(Gravity.CENTER);
+            symbol.setIncludeFontPadding(false);
+            sub.addView(symbol, new LinearLayout.LayoutParams(-1, 0, 1));
+            sub.addView(flashableCount(unseen.optInt(code), 9),
+                    new LinearLayout.LayoutParams(-1, 0, 2));
+            suits.addView(sub, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        cell.addView(suits, new LinearLayout.LayoutParams(-1, 0, 2));
+        return cell;
+    }
+
+    private boolean anySuitChanged(Map<String, Integer> current, String rank) {
+        for (char suit : "SHCD".toCharArray()) {
+            if (changed(current, "" + suit + rank)) return true;
+        }
+        return false;
+    }
+
+    private TextView flashableCount(int amount, int sizeSp) {
+        TextView qty = new TextView(this);
+        qty.setText(String.valueOf(amount));
+        qty.setTextSize(sizeSp);
+        qty.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        qty.setTextColor(qtyColor(amount));
+        qty.setGravity(Gravity.CENTER);
+        qty.setIncludeFontPadding(false);
+        return qty;
+    }
+
+    private static int qtyColor(int amount) { return amount == 0 ? GRAY : amount < 4 ? ORANGE : RED; }
+
+    private boolean changed(Map<String, Integer> current, String key) {
+        Integer previous = prevUnseen == null ? null : prevUnseen.get(key);
+        Integer value = current.get(key);
+        return previous != null && value != null && !previous.equals(value);
+    }
+
+    private View inventoryCell(int row, int column, String label, int amount, int labelColor,
+                               boolean wild, boolean level, boolean changed) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setBackground(cellBackground(wild, level, changed));
+        GridLayout.LayoutParams placement = new GridLayout.LayoutParams(
+                GridLayout.spec(row), GridLayout.spec(column));
+        placement.width = dp(19);
+        placement.height = dp(24);
+        placement.setMargins(dp(1), dp(1), dp(1), dp(1));
+        cell.setLayoutParams(placement);
+
+        TextView rank = new TextView(this);
+        rank.setText(label);
+        rank.setTextSize(8);
+        rank.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        rank.setTextColor(labelColor);
+        rank.setGravity(Gravity.CENTER);
+        rank.setIncludeFontPadding(false);
+        cell.addView(rank, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        View line = new View(this);
+        line.setBackgroundColor(CELL_LINE);
+        cell.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        TextView qty = new TextView(this);
+        qty.setText(String.valueOf(amount));
+        qty.setTextSize(10);
+        qty.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        qty.setTextColor(qtyColor(amount));
+        qty.setGravity(Gravity.CENTER);
+        qty.setIncludeFontPadding(false);
+        cell.addView(qty, new LinearLayout.LayoutParams(-1, 0, 1));
+        return cell;
+    }
+
+    /** All cells share the same white fill; the level card keeps its corner mark. */
+    private Drawable cellBackground(boolean wild, boolean level, boolean changed) {
+        GradientDrawable base = new GradientDrawable();
+        base.setColor(WHITE_BG);
+        base.setCornerRadius(dp(2));
+        base.setStroke(dp(1), changed ? BORDER_FLASH : CELL_LINE);
+        if (!level) return base;
+        return new Drawable() {
+            @Override protected void onBoundsChange(Rect bounds) {
+                // setBackground only bounds the wrapper; forward it or base draws at 0×0.
+                base.setBounds(bounds);
+            }
+            @Override public void draw(Canvas canvas) {
+                base.draw(canvas);
+                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                paint.setColor(Color.BLACK);
+                int right = getBounds().right, top = getBounds().top, size = dp(6);
+                Path mark = new Path();
+                mark.moveTo(right - size, top);
+                mark.lineTo(right, top);
+                mark.lineTo(right, top + size);
+                mark.close();
+                canvas.drawPath(mark, paint);
+            }
+            @Override public void setAlpha(int alpha) { base.setAlpha(alpha); }
+            @Override public void setColorFilter(ColorFilter filter) { base.setColorFilter(filter); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Other players' remaining cards, one column at the right: 上家 / 对家 / 下家. */
+    private void renderSeats(JSONObject history) {
+        seatsColumn.removeAllViews();
+        String[] seats = {"left", "opposite", "right"};
+        String[] names = {"上", "对", "下"};
+        for (int i = 0; i < seats.length; i++) {
+            TextView row = new TextView(this);
+            row.setTextSize(9);
+            row.setTextColor(INK);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setText(names[i] + ":" + remaining(history, seats[i]));
+            row.setSingleLine(true);
+            row.setIncludeFontPadding(false);
+            seatsColumn.addView(row, new LinearLayout.LayoutParams(-1, dp(14)));
+        }
+    }
+
+    private static String remaining(JSONObject history, String seat) {
+        JSONArray events = history == null ? null : history.optJSONArray(seat);
+        if (events == null) return "—";
+        int played = 0;
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            String state = event.optString("status");
+            if (!state.equals("played") && !state.equals("partial")) continue;
+            JSONArray cards = event.optJSONArray("cards");
+            if (cards != null) played += cards.length();
+        }
+        return String.valueOf(Math.max(0, 27 - played));
     }
 
     private static String rankLabel(String rank) { return rank.equals("T") ? "10" : rank; }
-
-    private static String cardLabel(String card) {
-        if (card.equals("HR")) return "大王";
-        if (card.equals("SB")) return "小王";
-        if (card.length() != 2) return "?";
-        int suit = "SHCD".indexOf(card.charAt(0));
-        return suit < 0 ? "?" : "♠♥♣♦".substring(suit, suit + 1) + rankLabel(card.substring(1));
-    }
 
     private void finishWaiting(PendingCapture capture) {
         if (capture.timeout != null) ui.removeCallbacks(capture.timeout);
@@ -464,10 +747,12 @@ public final class CaptureService extends Service {
                 if (!ok) throw new IOException(reply.optString("detail", "请求失败"));
                 Log.i("CardCapture", "Save acknowledged in " + elapsedMs + " ms, path=" + reply.optString("path"));
                 game = reply.optString("game");
+                setBackend(true);
                 reportTiming(reply, elapsedMs);
             } catch (Exception error) {
                 long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
                 Log.w("CardCapture", "Monitor upload failed", error);
+                setBackend(false);
                 if (link != null) link.disconnect();
                 reportFailure(captureGame, "save", elapsedMs, error);
             } finally { if (link != null) link.disconnect(); }
@@ -521,6 +806,8 @@ public final class CaptureService extends Service {
     }
 
     @Override public void onDestroy() {
+        running = false;
+        backend = null;
         ui.removeCallbacksAndMessages(null);
         if (panel != null && window != null) window.removeView(panel);
         panel = null;

@@ -75,10 +75,12 @@
   .hand-wrap h3 { margin:0 0 10px; font-size:13px }
   .hand { display:flex; flex-wrap:wrap; gap:5px }
   .inventory { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px; margin:12px 15px 16px; padding:5px; background:var(--green); border-radius:8px }
-  .inventory.full { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .inventory.full { grid-template-columns:repeat(5,minmax(0,1fr)) }
   .inventory-item { min-width:0; border-radius:3px; background:#fbfcfb; text-align:center; overflow:hidden }
   .inventory-item .rank { display:block; padding:2px 0; border-bottom:1px solid #dce6df; font-size:14px; font-weight:700; line-height:1.2 }
   .inventory-item .qty { display:block; padding:2px 0; color:var(--red); font-size:16px; font-weight:750; line-height:1.2; font-variant-numeric:tabular-nums }
+  .inventory-item .qty.changed { animation: qty-flash 2.5s ease-out; border-radius:3px }
+  @keyframes qty-flash { 0% { background:#ffcf5c; box-shadow:0 0 0 3px #ffcf5c66 } 100% { background:transparent } }
   .inventory-item.level-card { position:relative }
   .inventory-item.level-card::after { content:""; position:absolute; top:0; right:0; border-top:8px solid #111; border-left:8px solid transparent; pointer-events:none }
   .inventory-item .red { color:var(--red) }
@@ -141,6 +143,7 @@ const suits = {S:'♠',H:'♥',C:'♣',D:'♦'};
 const seats = [['self','自己'],['right','下家'],['opposite','对家'],['left','上家']];
 const inventoryRanks = 'AKQJT98765432';
 let fullInventory = false;
+const unseenHistory = {}; // gameId -> last rendered unseen counts, for change highlighting
 let selectedGame = null;
 let refreshing = false;
 let deleting = false;
@@ -207,14 +210,16 @@ function renderPlayers(tracking) {
     return `<article class="player" data-seat="${key}"><div class="player-head"><div class="player-name"><i class="seat-dot"></i>${name}<span class="player-remaining" title="根据已记录的出牌张数计算">剩余 ${remaining} 张</span></div><span class="player-count">${plays.length} 次记录</span></div><div class="play-list">${rows}</div></article>`;
   }).join('');
 }
-function renderInventory(tracking) {
+function renderInventory(tracking, prev) {
   if (!tracking?.initialized || !tracking.unseen) return '<div class="notice">记牌器尚未初始化：开局手牌未通过张数、级牌或牌库完整性检查。</div>';
+  prev = prev || {};
+  const changed = (code, amount) => prev[code] !== undefined && prev[code] !== amount;
   const count = code => tracking.unseen[code] ?? 0;
   const textRank = rank => rank === 'T' ? '10' : rank;
   const wild = 'H' + tracking.level;
-  const cell = (label, amount, style='', title=label, isLevel=false) =>
-    `<div class="inventory-item${isLevel ? ' level-card' : ''}" title="${escapeHtml(title)}"><span class="rank ${style}">${escapeHtml(label)}</span><span class="qty">${amount}</span></div>`;
-  const jokers = cell('大', count('HR'), 'red', '大王') + cell('小', count('SB'), '', '小王');
+  const cell = (label, amount, style='', title=label, isLevel=false, code='') =>
+    `<div class="inventory-item${isLevel ? ' level-card' : ''}" title="${escapeHtml(title)}"><span class="rank ${style}">${escapeHtml(label)}</span><span class="qty${changed(code, amount) ? ' changed' : ''}">${amount}</span></div>`;
+  const jokers = cell('大', count('HR'), 'red', '大王', false, 'HR') + cell('小', count('SB'), '', '小王', false, 'SB');
   if (!fullInventory) {
     const ranks = Array.from(inventoryRanks, rank => {
       const total = Object.keys(suits).reduce((sum, suit) => {
@@ -222,9 +227,9 @@ function renderInventory(tracking) {
         return sum + (code === wild ? 0 : count(code));
       }, 0);
       const isLevel = rank === tracking.level;
-      return cell(textRank(rank), total, '', isLevel ? '级牌 ' + textRank(rank) : textRank(rank), isLevel);
+      return cell(textRank(rank), total, '', isLevel ? '级牌 ' + textRank(rank) : textRank(rank), isLevel, 'rank:' + rank);
     }).join('');
-    const wildCell = cell('♥', count(wild), 'wild', '红心级牌 ' + cardText(wild));
+    const wildCell = cell('♥', count(wild), 'wild', '红心级牌 ' + cardText(wild), false, wild);
     return `<div class="inventory">${wildCell}${jokers}${ranks}</div>`;
   }
   const groups = Array.from(inventoryRanks, rank => {
@@ -232,7 +237,7 @@ function renderInventory(tracking) {
       const code = suit + rank;
       const title = cardText(code) + (code === wild ? ' · 红心级牌' : '');
       const style = code === wild ? 'wild' : isRed(code) ? 'red' : '';
-      return `<span class="${style}" title="${escapeHtml(title)}">${symbol}<b class="qty">${count(code)}</b></span>`;
+      return `<span class="${style}" title="${escapeHtml(title)}">${symbol}<b class="qty${changed(code, count(code)) ? ' changed' : ''}">${count(code)}</b></span>`;
     }).join('');
     return `<div class="inventory-item${rank === tracking.level ? ' level-card' : ''}"><span class="rank">${textRank(rank)}</span><div class="inventory-suits">${counts}</div></div>`;
   }).join('');
@@ -274,14 +279,15 @@ function renderDetail(data) {
   </section>
   <div class="hand-and-counter">
     <section class="panel"><div class="panel-title"><h3>开局手牌</h3><span class="count">${opening.hand?.length||0} 张</span></div><div class="hand-wrap">${cardsHtml(opening.hand||[])}</div></section>
-    <section class="panel"><div class="panel-title"><h3>记牌器</h3><label class="count inventory-toggle"><input type="checkbox" id="full-inventory" ${fullInventory?'checked':''}>完整记牌器</label></div><div id="inventory-content">${renderInventory(tracking)}</div></section>
+    <section class="panel"><div class="panel-title"><h3>记牌器</h3><label class="count inventory-toggle"><input type="checkbox" id="full-inventory" ${fullInventory?'checked':''}>完整记牌器</label></div><div id="inventory-content">${renderInventory(tracking, unseenHistory[data.selected_game])}</div></section>
   </div>
   <section class="panel plays-panel"><div class="panel-title"><h3>四家出牌记录</h3><span class="count">按座位汇总</span></div><div class="players">${renderPlayers(tracking)}</div></section>
   <section class="panel records"><div class="panel-title"><h3>逐轮采集明细</h3><span class="count">${game?.screenshots||0} 张截图${unknownRows?' · '+unknownRows+' 轮缺少新版识别':''}</span><button class="delete-button" id="delete-current">删除此对局</button></div><div class="records-list">${renderRecords(data.records,data.selected_game,tracking)}</div></section>`;
   $('full-inventory').addEventListener('change',event=>{
     fullInventory = event.currentTarget.checked;
-    $('inventory-content').innerHTML = renderInventory(tracking);
+    $('inventory-content').innerHTML = renderInventory(tracking, unseenHistory[data.selected_game]);
   });
+  if (tracking?.initialized && tracking.unseen) unseenHistory[data.selected_game] = Object.assign({}, tracking.unseen);
   $('delete-current').addEventListener('click',()=>deleteGame(data.selected_game));
   $('detail').querySelectorAll('[data-image]').forEach(button=>button.addEventListener('click',()=>{ $('preview').src=button.dataset.image; $('lightbox').classList.add('open'); }));
 }

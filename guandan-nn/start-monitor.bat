@@ -28,7 +28,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-set "HOST=127.0.0.1"
+set "HOST=0.0.0.0"
 start "Guandan capture service" /D "%~dp0" "%PYTHON%" "%~dp0run_server.py"
 echo Starting capture service on port %PORT%...
 powershell.exe -NoProfile -Command "$deadline = [DateTime]::UtcNow.AddSeconds(45); do { try { $page = Invoke-WebRequest -UseBasicParsing -Uri $env:CAPTURE_MONITOR_URL -TimeoutSec 2; if ($page.Content.Contains('/api/mobile/captures')) { exit 0 } } catch {} ; Start-Sleep -Seconds 1 } while ([DateTime]::UtcNow -lt $deadline); exit 1"
@@ -39,6 +39,18 @@ if errorlevel 1 (
     exit /b 1
 )
 
+netsh advfirewall firewall show rule name="Guandan capture service %PORT%" >nul 2>&1
+if errorlevel 1 netsh advfirewall firewall add rule name="Guandan capture service %PORT%" dir=in action=allow protocol=TCP localport=%PORT% >nul 2>&1
+if errorlevel 1 (
+    echo Firewall: could not open inbound TCP %PORT% / UDP 8014 automatically.
+    echo Run once as Administrator to allow Wi-Fi phones:
+    echo  netsh advfirewall firewall add rule name="Guandan capture service %PORT%" dir=in action=allow protocol=TCP localport=%PORT%
+    echo  netsh advfirewall firewall add rule name="Guandan capture discovery" dir=in action=allow protocol=UDP localport=8014
+) else (
+    netsh advfirewall firewall add rule name="Guandan capture discovery" dir=in action=allow protocol=UDP localport=8014 >nul 2>&1
+    echo Firewall: inbound TCP %PORT% and UDP 8014 are allowed.
+)
+powershell.exe -NoProfile -Command "$adb=(Get-Command adb -ErrorAction SilentlyContinue).Source; if(-not $adb){ $d=Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Directory -Filter 'Google.PlatformTools_*' -ErrorAction SilentlyContinue | Select-Object -First 1; if($d){ $adb=Join-Path $d.FullName 'platform-tools\adb.exe' } }; if(-not $adb){ $adb='E:\work\codex\android-tools\sdk\platform-tools\adb.exe' }; if(Test-Path $adb){ & $adb reverse tcp:8013 tcp:$env:PORT; if($LASTEXITCODE -eq 0){ Write-Host ('USB forwarding OK: phone http://127.0.0.1:8013 -> PC port ' + $env:PORT) } else { Write-Host 'USB forwarding failed: no phone attached - use the Wi-Fi address below' } } else { Write-Host 'adb not found: for USB run adb reverse tcp:8013 tcp:%PORT% on this PC' }"
+powershell.exe -NoProfile -Command "$ip=(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Sort-Object InterfaceMetric | Select-Object -First 1).IPAddress; if($ip){ Write-Host ('Wi-Fi: enter http://' + $ip + ':' + $env:PORT + ' as the phone address') } else { Write-Host 'Wi-Fi: no LAN address found on this PC' }"
 echo Opening %CAPTURE_MONITOR_URL%
-echo USB forwarding: adb reverse tcp:8013 tcp:%PORT%
 start "" "%CAPTURE_MONITOR_URL%"

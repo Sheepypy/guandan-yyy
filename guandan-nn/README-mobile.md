@@ -30,28 +30,32 @@ cd guandan-nn
 python run_server.py
 ```
 
-默认监听 `127.0.0.1:8011`。
+默认监听 `0.0.0.0:8011`，USB 和 Wi-Fi 都可连。
 
 ### USB 连接（推荐）
+
+电脑双击 `start-monitor.bat`：启动后台后自动执行 `adb reverse tcp:8013 tcp:<端口>`，
+APK 内「分析服务地址」保持 `http://127.0.0.1:8013`，或直接点「测试连接」让 APK 自动寻址。
+手动方式：
 
 ```powershell
 adb reverse tcp:8013 tcp:8011
 ```
 
-APK 内「分析服务地址」保持 `http://127.0.0.1:8013`。
-
 ### Wi-Fi 连接
 
-```powershell
-$env:HOST = "0.0.0.0"; python run_server.py
-```
+手机与电脑同一局域网时，APK 点「测试连接」会通过 UDP 广播（端口 8014）自动发现电脑后台，无需手填地址。
+`start-monitor.bat` 会自动放行防火墙端口；手动放行需以管理员身份执行一次：
 
-APK 地址改成 `http://<电脑局域网IP>:8011`，并允许防火墙放行 8011。
+```powershell
+netsh advfirewall firewall add rule name="Guandan capture service 8011" dir=in action=allow protocol=TCP localport=8011
+netsh advfirewall firewall add rule name="Guandan capture discovery" dir=in action=allow protocol=UDP localport=8014
+```
 
 ## 使用
 
 1. 安装 APK，允许「悬浮窗」和「录屏」；
-2. 回到游戏，发牌后点悬浮窗「开局」，每次轮到自己时点「出牌」；
+2. 回到游戏，发牌后点悬浮窗「开局」，每次轮到自己时点「记牌」；
 3. 打开 `/capture-monitor` 查看截图、识别和记牌记录。Windows 也可直接运行 `start-monitor.bat` 打开监控页。
 
 ## 限制与许可

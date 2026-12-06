@@ -10,3 +10,4 @@ __pycache__/
 /dataset-capture/train/
 /dataset-capture/test/*
 !/dataset-capture/test/game_0003/
+*.log

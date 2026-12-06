@@ -10,6 +10,8 @@ import android.media.projection.MediaProjectionConfig;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -20,16 +22,23 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_CAPTURE = 42;
     private static final int REQUEST_NOTIFICATIONS = 43;
     private EditText server;
     private TextView status;
+    private TextView backendStatus;
     private Button start;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final AtomicBoolean probing = new AtomicBoolean();
+    private final Runnable backendRefresh = new Runnable() {
+        @Override public void run() {
+            refreshBackend();
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,11 +54,12 @@ public final class MainActivity extends Activity {
         root.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("悬浮窗读取牌桌画面并识别手牌和桌面候选牌。\n\n"
-                + "1. 电脑与手机 USB 相连，电脑在 guandan-nn 运行 python run_server.py；\n"
-                + "2. 开启悬浮窗权限并允许录屏；\n"
-                + "3. 返回游戏，发牌后点“开局”，轮到自己时点“出牌”。\n\n"
-                + "在电脑的采集监控页查看截图及识别记录。");
+        help.setText("悬浮窗在手机上识别手牌并记牌，同时把截图上传到电脑后台。\n\n"
+                + "1. 电脑双击 guandan-nn 的 start-monitor.bat 启动后台；\n"
+                + "2. 手机 USB 连接电脑后，点“测试连接”会自动找到后台（Wi-Fi 同一局域网也可自动发现），无需手填地址；\n"
+                + "3. 开启悬浮窗权限并允许录屏；\n"
+                + "4. 返回游戏，发牌后点“开局”，轮到自己时点“记牌”。\n\n"
+                + "悬浮窗只显示记牌器（级牌、未见牌数，点击可展开明细）；后台连接状态在本页自动刷新。");
         help.setTextSize(15);
         help.setPadding(0, dp(14), 0, dp(14));
         root.addView(help);
@@ -64,6 +74,12 @@ public final class MainActivity extends Activity {
         server.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         server.setText(prefs().getString("server", "http://127.0.0.1:8013"));
         root.addView(server);
+
+        backendStatus = new TextView(this);
+        backendStatus.setTextSize(13);
+        backendStatus.setPadding(0, dp(6), 0, dp(10));
+        backendStatus.setText("后台：检测中…");
+        root.addView(backendStatus);
 
         LinearLayout row = new LinearLayout(this);
         Button test = new Button(this);
@@ -85,6 +101,34 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        handler.post(backendRefresh);
+    }
+
+    @Override protected void onPause() {
+        handler.removeCallbacks(backendRefresh);
+        super.onPause();
+    }
+
+    private void refreshBackend() {
+        String overlay = CaptureService.isRunning() ? "悬浮窗运行中" : "悬浮窗未开启";
+        String live = CaptureService.backend();
+        if (live != null) {
+            backendStatus.setText("后台：已连接 " + live + " · " + overlay);
+            return;
+        }
+        if (!probing.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            String found = CaptureService.isRunning() ? null : ServerFinder.find(prefs());
+            probing.set(false);
+            String text = found != null
+                    ? "后台：已连接 " + found + " · " + overlay
+                    : "后台：未连接（请确认电脑已启动 start-monitor.bat，USB 已插好）· " + overlay;
+            runOnUiThread(() -> backendStatus.setText(text));
+        }, "main-backend-probe").start();
     }
 
     private SharedPreferences prefs() {
@@ -148,26 +192,20 @@ public final class MainActivity extends Activity {
 
     private void testServer() {
         String address = server.getText().toString().trim();
-        if (!address.startsWith("http")) address = "http://" + address;
-        String base = address.replaceAll("/+$", "");
-        status.setText("正在连接 " + base + " …");
+        if (!address.isEmpty()) prefs().edit().putString("server", ServerFinder.normalize(address)).apply();
+        status.setText("正在自动寻找电脑后台…");
         new Thread(() -> {
-            String message;
-            try {
-                HttpURLConnection link = (HttpURLConnection) new URL(base + "/api/mobile/health").openConnection();
-                link.setConnectTimeout(5000);
-                link.setReadTimeout(5000);
-                link.setRequestProperty("Accept", "application/json");
-                int code = link.getResponseCode();
-                InputStream stream = code < 400 ? link.getInputStream() : link.getErrorStream();
-                String body = new String(stream.readAllBytes(), "UTF-8");
-                message = code < 400 ? "连接成功：" + body : "服务返回 " + code + "：" + body;
-                link.disconnect();
-            } catch (Exception error) {
-                message = "连接失败：" + error.getMessage();
-            }
-            String finalMessage = message;
-            runOnUiThread(() -> status.setText(finalMessage));
-        }).start();
+            String found = ServerFinder.find(prefs());
+            runOnUiThread(() -> {
+                if (found == null) {
+                    status.setText("未找到后台：请确认电脑已双击 guandan-nn\\start-monitor.bat，USB 线已连接；稍后会自动重试。");
+                    return;
+                }
+                prefs().edit().putString("server", found).apply();
+                server.setText(found);
+                status.setText("连接成功");
+                refreshBackend();
+            });
+        }, "server-test").start();
     }
 }
