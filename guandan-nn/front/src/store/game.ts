@@ -125,7 +125,8 @@ export const useGameStore = defineStore('game', {
       for (const card of human?.hand ?? []) {
         counts[card.rank] = (counts[card.rank] ?? 0) - 1;
       }
-      for (const [rank, count] of Object.entries(state.playedCounts)) {
+      for (const [card, count] of Object.entries(state.playedCounts)) {
+        const rank = /^[SHCD]/.test(card) ? card.slice(1) : card;
         counts[rank] = (counts[rank] ?? 0) - count;
       }
       for (const rank of RANKS) counts[rank] = Math.max(0, counts[rank] ?? 0);
@@ -141,12 +142,12 @@ export const useGameStore = defineStore('game', {
   },
 
   actions: {
-    async initGame(modelName?: string) {
+    async initGame(modelName?: string, recommendationModel?: string) {
       try {
         this.arrangeEnabled = false;
         this.arrangeSlots = [];
         this.arrangeSeq++;
-        const state = await gameApi.startGame(modelName);
+        const state = await gameApi.startGame(modelName, recommendationModel);
         this.gameId = state.game_id;
         this.hasSynced = false;
         this.syncState(state);
@@ -329,34 +330,41 @@ export const useGameStore = defineStore('game', {
       this.arrangeSlots = [...kept, ...tail];
     },
 
-    async cycleSuggestion() {
+    async cycleSuggestion(rankScores = false) {
       if (!this.gameId || this.winnerId !== null || !this.isHumanTurn || this.suggesting) return;
       if (this.suggestions.length === 0) {
         this.suggesting = true;
         const token = this.stateToken;
         try {
-          const result = await gameApi.suggest(this.gameId);
+          const result = await gameApi.suggest(this.gameId, rankScores);
           if (token !== this.stateToken) return;
-          this.suggestions = (result.top_actions ?? []).filter((action) => action.cards.length > 0);
-          this.suggestIndex = 0;
+          this.suggestions = (result.top_actions ?? []).filter((action) =>
+            action.cards.length > 0 || (rankScores && action.expected_score != null),
+          );
         } catch (error) {
           console.error('推荐出牌失败', error);
           return;
         } finally {
           this.suggesting = false;
         }
-      } else {
-        this.suggestIndex = (this.suggestIndex + 1) % this.suggestions.length;
       }
-      if (this.currentPlayerIndex !== 0) return;
-      const hand = this.humanPlayer?.hand ?? [];
-      this.suggestedUids = labelsToUids(this.suggestions[this.suggestIndex]?.cards ?? [], hand);
+      if (this.suggestions.length) {
+        this.selectSuggestion((this.suggestIndex + 1) % this.suggestions.length);
+      }
     },
 
-    async playCards(_playerId: string, cards: Card[]) {
+    selectSuggestion(index: number) {
+      const suggestion = this.suggestions[index];
+      if (!this.isHumanTurn || !suggestion) return;
+      this.suggestIndex = index;
+      const hand = this.humanPlayer?.hand ?? [];
+      this.suggestedUids = labelsToUids(suggestion.cards, hand);
+    },
+
+    async playCards(_playerId: string, cards: Card[], actionIndex?: number) {
       if (!this.gameId) return;
       try {
-        const state = await gameApi.playerAction(this.gameId, cards.map((card) => card.id));
+        const state = await gameApi.playerAction(this.gameId, cards.map((card) => card.id), actionIndex);
         this.syncState(state);
         if (this.currentPlayerIndex !== 0 && !this.winnerId) this.processAiTurn();
       } catch (error) {

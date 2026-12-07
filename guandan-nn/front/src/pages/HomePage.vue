@@ -55,6 +55,7 @@ const startGame = () => {
         >
           Start Game
         </button>
+        <router-link to="/simple" class="block w-full py-3 text-center border border-white/60 rounded-lg">打开简洁版牌桌</router-link>
 
         <div v-if="!compact" class="text-center text-sm opacity-60 mt-4">
           <p>四人两副牌，规则由 DanKS 掼蛋引擎判定。</p>

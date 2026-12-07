@@ -24,6 +24,9 @@ export interface ThinkingActionModel {
   prob: number;
   regret: number;
   cards: string[];
+  expected_score?: number | null;
+  action_index?: number | null;
+  result_counts?: number[];
 }
 
 export interface ThinkingModel {
@@ -83,9 +86,15 @@ export const gameApi = {
     return response.data;
   },
 
-  async startGame(modelName?: string): Promise<GameStateModel> {
+  async getRecommendationModels(): Promise<string[]> {
+    const response = await axios.get<string[]>(`${API_BASE_URL}/recommendation-models`);
+    return response.data;
+  },
+
+  async startGame(modelName?: string, recommendationModel?: string): Promise<GameStateModel> {
     const response = await axios.post<GameStateModel>(`${API_BASE_URL}/game/start`, {
       model_name: modelName ?? null,
+      recommendation_model: recommendationModel,
     });
     return response.data;
   },
@@ -95,9 +104,14 @@ export const gameApi = {
     return response.data;
   },
 
-  async playerAction(gameId: string, cardIds: string[]): Promise<GameStateModel> {
+  async changeModel(gameId: string, modelName: string): Promise<void> {
+    await axios.post(`${API_BASE_URL}/game/${gameId}/model`, { model_name: modelName });
+  },
+
+  async playerAction(gameId: string, cardIds: string[], actionIndex?: number): Promise<GameStateModel> {
     const response = await axios.post<GameStateModel>(`${API_BASE_URL}/game/${gameId}/action`, {
       card_ids: cardIds,
+      action_index: actionIndex,
     });
     return response.data;
   },
@@ -107,8 +121,10 @@ export const gameApi = {
     return response.data;
   },
 
-  async suggest(gameId: string): Promise<ThinkingModel> {
-    const response = await axios.get<ThinkingModel>(`${API_BASE_URL}/game/${gameId}/suggest`);
+  async suggest(gameId: string, rankScores = false): Promise<ThinkingModel> {
+    const response = await axios.get<ThinkingModel>(`${API_BASE_URL}/game/${gameId}/suggest`, {
+      params: rankScores ? { rank_scores: true } : undefined,
+    });
     return response.data;
   },
 
