@@ -97,10 +97,13 @@ public final class CaptureService extends Service {
     /** Bottom hand strip, used only for the cheap "on a table" gate. */
     private static final float HAND_X0 = 0.08f, HAND_X1 = 0.92f, HAND_Y0 = 0.68f, HAND_Y1 = 0.92f;
     private static final int WATCHDOG_INTERVAL_MS = 80;
-    private static final int CHANGE_HIGH = 12;   // mean abs diff that counts as a table change
-    private static final int QUIET = 5;          // below this the frame is considered still
+    // Calibrated on game_0003: a single card play flips >=4 of the 256 table
+    // samples by >40 grey levels; static frames stay at 0-2.
+    private static final int PIXEL_DIFF = 40;
+    private static final int CHANGED_PIXEL_MIN = 4;
+    private static final int QUIET_PIXELS = 1;
     private static final int STABLE_MS = 450;    // quiet this long after a change before capturing
-    private static final int HAND_EDGE_MIN = 12; // horizontal-gradient floor that means "hand strip present"
+    private static final int HAND_EDGE_MIN = 14; // horizontal-gradient floor that means "hand strip present"
     private static final long LEAVE_AFTER_MS = 3000;
     private static final int HAND_HOLD_SAMPLES = 3;
 
@@ -793,7 +796,7 @@ public final class CaptureService extends Service {
                 TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, overlayRect);
         int[] hand = sampleBand(plane, width, height, rowStride, pixelStride,
                 HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, overlayRect);
-        int tableDiff = meanAbsDiff(prevTable, table);
+        int changed = countChanged(prevTable, table, PIXEL_DIFF);
         prevTable = table;
         int handEdge = meanHorizontalGradient(hand, 40);
 
@@ -808,7 +811,7 @@ public final class CaptureService extends Service {
                 standbyHandHits = 0;
             }
             if ((now & 0x7FF) < WATCHDOG_INTERVAL_MS) { // occasional calibration log
-                Log.i("CardCapture", "standby handEdge=" + handEdge + " tableDiff=" + tableDiff);
+                Log.i("CardCapture", "standby handEdge=" + handEdge + " changed=" + changed);
             }
             return;
         }
@@ -821,12 +824,12 @@ public final class CaptureService extends Service {
             return;
         }
 
-        if (tableDiff > CHANGE_HIGH) {
+        if (changed >= CHANGED_PIXEL_MIN) {
             tableDirty = true;
             tableDirtyAt = now;
-        } else if (tableDirty && tableDiff < QUIET && now - tableDirtyAt > STABLE_MS) {
+        } else if (tableDirty && changed <= QUIET_PIXELS && now - tableDirtyAt > STABLE_MS) {
             tableDirty = false;
-            Log.i("CardCapture", "Auto-capturing settled table change (diff=" + tableDiff + ")");
+            Log.i("CardCapture", "Auto-capturing settled table change (changed=" + changed + ")");
             scan(false);
         }
     }
@@ -858,11 +861,13 @@ public final class CaptureService extends Service {
         return signature;
     }
 
-    private static int meanAbsDiff(int[] a, int[] b) {
+    private static int countChanged(int[] a, int[] b, int threshold) {
         if (a == null || b == null || a.length != b.length) return Integer.MAX_VALUE;
-        long sum = 0;
-        for (int i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
-        return (int) (sum / a.length);
+        int count = 0;
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > threshold) count++;
+        }
+        return count;
     }
 
     private static int meanHorizontalGradient(int[] signature, int cols) {
