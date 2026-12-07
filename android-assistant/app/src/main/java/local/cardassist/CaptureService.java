@@ -89,6 +89,33 @@ public final class CaptureService extends Service {
     private static final long RECOVERY_TIMEOUT_MS = 600;
     private PendingCapture pendingCapture;
 
+    // --- watchdog: frame-diff auto-capture ---------------------------------
+    private static final int STATE_STANDBY = 0;
+    private static final int STATE_IN_GAME = 1;
+    /** Normalized table band covering the four play zones (see ZONES in played_card_corners.py). */
+    private static final float TABLE_X0 = 0.10f, TABLE_X1 = 0.90f, TABLE_Y0 = 0.13f, TABLE_Y1 = 0.34f;
+    /** Bottom hand strip, used only for the cheap "on a table" gate. */
+    private static final float HAND_X0 = 0.08f, HAND_X1 = 0.92f, HAND_Y0 = 0.68f, HAND_Y1 = 0.92f;
+    private static final int WATCHDOG_INTERVAL_MS = 80;
+    private static final int CHANGE_HIGH = 12;   // mean abs diff that counts as a table change
+    private static final int QUIET = 5;          // below this the frame is considered still
+    private static final int STABLE_MS = 450;    // quiet this long after a change before capturing
+    private static final int HAND_EDGE_MIN = 12; // horizontal-gradient floor that means "hand strip present"
+    private static final long LEAVE_AFTER_MS = 3000;
+    private static final int HAND_HOLD_SAMPLES = 3;
+
+    private volatile int state = STATE_STANDBY;
+    private volatile boolean paused;
+    private int[] prevTable;
+    private long lastWatchdogAt;
+    private long tableDirtyAt;
+    private boolean tableDirty;
+    private long lastHandSeenAt;
+    private int standbyHandHits;
+    private Button pauseButton;
+    private TextView statusView;
+    private final Rect overlayRect = new Rect();
+
     private static final class PendingCapture {
         final boolean newGame;
         final long clickedAt;
@@ -179,9 +206,19 @@ public final class CaptureService extends Service {
         background.setStroke(dp(1), Color.DKGRAY);
         panel.setBackground(background);
 
+        statusView = new TextView(this);
+        statusView.setTextSize(10);
+        statusView.setTextColor(INK);
+        statusView.setGravity(Gravity.CENTER_VERTICAL);
+        statusView.setIncludeFontPadding(false);
+        statusView.setPadding(0, dp(1), 0, dp(1));
+        panel.addView(statusView);
+        updateStatus();
+
         LinearLayout actions = new LinearLayout(this);
         button(actions, "开局", () -> scan(true));
         button(actions, "记牌", () -> scan(false));
+        pauseButton = button(actions, "暂停", this::togglePause);
         button(actions, "关闭", this::stopSelf);
         panel.addView(actions);
 
@@ -234,7 +271,14 @@ public final class CaptureService extends Service {
         panel.setClickable(true);
         installDragTouch(panel, null);
         window.addView(panel, placement);
+        updateOverlayRect();
         checkBackend();
+    }
+
+    private void updateOverlayRect() {
+        if (panel == null || placement == null) return;
+        overlayRect.set(placement.x, placement.y,
+                placement.x + panel.getWidth(), placement.y + panel.getHeight());
     }
 
     private void checkBackend() {
@@ -290,6 +334,7 @@ public final class CaptureService extends Service {
                     placement.y = Math.max(0, Math.min(size.y - panel.getHeight(),
                             origin[1] + Math.round(event.getRawY() - down[1])));
                     window.updateViewLayout(panel, placement);
+                    updateOverlayRect();
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -312,7 +357,7 @@ public final class CaptureService extends Service {
         });
     }
 
-    private void button(LinearLayout row, String label, Runnable action) {
+    private Button button(LinearLayout row, String label, Runnable action) {
         Button button = new Button(this);
         button.setText(label);
         button.setTextSize(10);
@@ -323,6 +368,26 @@ public final class CaptureService extends Service {
         button.setOnClickListener(v -> action.run());
         installDragTouch(button, null);
         row.addView(button, new LinearLayout.LayoutParams(0, dp(24), 1));
+        return button;
+    }
+
+    private void togglePause() {
+        paused = !paused;
+        if (paused) {
+            tableDirty = false;
+        } else {
+            prevTable = null; // avoid a false capture from the frame gap while paused
+        }
+        if (pauseButton != null) pauseButton.setText(paused ? "继续" : "暂停");
+        updateStatus();
+        Log.i("CardCapture", paused ? "Watchdog paused" : "Watchdog resumed");
+    }
+
+    private void updateStatus() {
+        if (statusView == null) return;
+        String text = paused ? "已暂停" : (state == STATE_IN_GAME ? "对局中" : "待机");
+        statusView.setText(text);
+        statusView.setTextColor(paused ? GRAY : (state == STATE_IN_GAME ? INK : GRAY));
     }
 
     // --- capture -------------------------------------------------------------
@@ -377,7 +442,11 @@ public final class CaptureService extends Service {
         if (source != reader) return;
         PendingCapture capture = pendingCapture;
         try (Image frame = source.acquireLatestImage()) {
-            if (frame == null || capture == null) return;
+            if (frame == null) return;
+            if (capture == null) {
+                if (!busy && !paused) watchdogSample(frame);
+                return;
+            }
             // The recovery reader was attached after hiding, so it has no pre-hide frames.
             if (!capture.recovered && frame.getTimestamp() < capture.hideRequestedAtNs) return;
             Image.Plane plane = frame.getPlanes()[0];
@@ -699,6 +768,7 @@ public final class CaptureService extends Service {
         if (capture.timeout != null) ui.removeCallbacks(capture.timeout);
         pendingCapture = null;
         setOverlaysVisible(true);
+        prevTable = null; // rebaseline after the overlay reappears so it is not seen as a change
     }
 
     private void captureFailed(PendingCapture capture, Exception error) {
@@ -707,6 +777,123 @@ public final class CaptureService extends Service {
         Log.w("CardCapture", "Capture failed", error);
         long elapsedMs = SystemClock.elapsedRealtime() - capture.clickedAt;
         worker.execute(() -> reportFailure(capture.newGame ? null : game, "screenshot", elapsedMs, error));
+    }
+
+    // --- watchdog: frame-diff auto-capture ---------------------------------
+
+    /** Runs on every frame while idle; cheap, no model, no capture, no upload. */
+    private void watchdogSample(Image frame) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastWatchdogAt < WATCHDOG_INTERVAL_MS) return;
+        lastWatchdogAt = now;
+        Image.Plane plane = frame.getPlanes()[0];
+        int width = frame.getWidth(), height = frame.getHeight();
+        int rowStride = plane.getRowStride(), pixelStride = plane.getPixelStride();
+        int[] table = sampleBand(plane, width, height, rowStride, pixelStride,
+                TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, overlayRect);
+        int[] hand = sampleBand(plane, width, height, rowStride, pixelStride,
+                HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, overlayRect);
+        int tableDiff = meanAbsDiff(prevTable, table);
+        prevTable = table;
+        int handEdge = meanHorizontalGradient(hand, 40);
+
+        if (state == STATE_STANDBY) {
+            if (handEdge >= HAND_EDGE_MIN) {
+                standbyHandHits++;
+                if (standbyHandHits >= HAND_HOLD_SAMPLES) {
+                    standbyHandHits = 0;
+                    enterGame();
+                }
+            } else {
+                standbyHandHits = 0;
+            }
+            if ((now & 0x7FF) < WATCHDOG_INTERVAL_MS) { // occasional calibration log
+                Log.i("CardCapture", "standby handEdge=" + handEdge + " tableDiff=" + tableDiff);
+            }
+            return;
+        }
+
+        // In game: leave when the hand strip disappears for a while.
+        if (handEdge >= HAND_EDGE_MIN) {
+            lastHandSeenAt = now;
+        } else if (now - lastHandSeenAt > LEAVE_AFTER_MS) {
+            leaveGame();
+            return;
+        }
+
+        if (tableDiff > CHANGE_HIGH) {
+            tableDirty = true;
+            tableDirtyAt = now;
+        } else if (tableDirty && tableDiff < QUIET && now - tableDirtyAt > STABLE_MS) {
+            tableDirty = false;
+            Log.i("CardCapture", "Auto-capturing settled table change (diff=" + tableDiff + ")");
+            scan(false);
+        }
+    }
+
+    /** Downsample a normalized band into a grayscale signature without building a full Bitmap. */
+    private static int[] sampleBand(Image.Plane plane, int width, int height, int rowStride,
+                                    int pixelStride, float x0, float x1, float y0, float y1,
+                                    int cols, int rows, Rect excluded) {
+        java.nio.ByteBuffer buffer = plane.getBuffer();
+        int capacity = buffer.capacity();
+        int[] signature = new int[cols * rows];
+        int i = 0;
+        for (int r = 0; r < rows; r++) {
+            int y = Math.round(height * (y0 + (y1 - y0) * (r + 0.5f) / rows));
+            for (int c = 0; c < cols; c++) {
+                int x = Math.round(width * (x0 + (x1 - x0) * (c + 0.5f) / cols));
+                if (excluded != null && !excluded.isEmpty() && excluded.contains(x, y)) {
+                    signature[i++] = 0; // overlay area: masked so its show/hide never counts as a change
+                    continue;
+                }
+                int offset = y * rowStride + x * pixelStride;
+                if (offset + 2 >= capacity) { signature[i++] = 0; continue; }
+                int r8 = buffer.get(offset) & 0xFF;
+                int g8 = buffer.get(offset + 1) & 0xFF;
+                int b8 = buffer.get(offset + 2) & 0xFF;
+                signature[i++] = (r8 + g8 + b8) / 3;
+            }
+        }
+        return signature;
+    }
+
+    private static int meanAbsDiff(int[] a, int[] b) {
+        if (a == null || b == null || a.length != b.length) return Integer.MAX_VALUE;
+        long sum = 0;
+        for (int i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+        return (int) (sum / a.length);
+    }
+
+    private static int meanHorizontalGradient(int[] signature, int cols) {
+        if (signature == null || signature.length < cols) return 0;
+        long sum = 0;
+        int rows = signature.length / cols;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 1; c < cols; c++) {
+                sum += Math.abs(signature[r * cols + c] - signature[r * cols + c - 1]);
+            }
+        }
+        return (int) (sum / (rows * (cols - 1)));
+    }
+
+    private void enterGame() {
+        state = STATE_IN_GAME;
+        lastHandSeenAt = SystemClock.elapsedRealtime();
+        tableDirty = false;
+        prevTable = null;
+        ui.post(this::updateStatus);
+        Log.i("CardCapture", "Table detected, auto-starting a new deal");
+        scan(true);
+    }
+
+    private void leaveGame() {
+        state = STATE_STANDBY;
+        tableDirty = false;
+        prevTable = null;
+        standbyHandHits = 0;
+        ui.post(this::updateStatus);
+        Log.i("CardCapture", "Left the table, back to standby");
     }
 
     private static boolean isMostlyBlack(Bitmap image) {
