@@ -17,6 +17,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -57,7 +58,7 @@ public final class MainActivity extends Activity {
         help.setText("悬浮窗在手机上识别手牌并记牌，同时把截图上传到电脑后台。\n\n"
                 + "1. 电脑双击 guandan-nn 的 start-monitor.bat 启动后台；\n"
                 + "2. 手机 USB 连接电脑后，点“测试连接”会自动找到后台（Wi-Fi 同一局域网也可自动发现），无需手填地址；\n"
-                + "3. 开启悬浮窗权限并允许录屏；\n"
+                + "3. 开启悬浮窗权限并允许录屏，录屏授权弹窗里请选择「单个应用」并选中游戏；\n"
                 + "4. 返回游戏，发牌后点“开局”，轮到自己时点“记牌”。\n\n"
                 + "悬浮窗只显示记牌器（级牌、未见牌数，点击可展开明细）；后台连接状态在本页自动刷新。");
         help.setTextSize(15);
@@ -92,6 +93,14 @@ public final class MainActivity extends Activity {
         start.setOnClickListener(v -> beginCapture());
         row.addView(start, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(row);
+
+        CheckBox autoOpening = new CheckBox(this);
+        autoOpening.setText("自动识别开局");
+        autoOpening.setTextSize(14);
+        autoOpening.setChecked(prefs().getBoolean("auto_opening", true));
+        autoOpening.setOnCheckedChangeListener((view, checked) ->
+                prefs().edit().putBoolean("auto_opening", checked).apply());
+        root.addView(autoOpening);
 
         status = new TextView(this);
         status.setTextSize(14);
@@ -162,7 +171,7 @@ public final class MainActivity extends Activity {
     private void askScreenCapture() {
         MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
         Intent intent = Build.VERSION.SDK_INT >= 34
-                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
                 : manager.createScreenCaptureIntent();
         startActivityForResult(intent, REQUEST_CAPTURE);
     }

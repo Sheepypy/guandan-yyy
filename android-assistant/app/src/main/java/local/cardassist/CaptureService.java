@@ -83,7 +83,7 @@ public final class CaptureService extends Service {
     private String game;
     private String origin = "http://127.0.0.1:8013";
     private boolean busy;
-    private boolean connected;
+    private volatile boolean connected;
     private static final long FRAME_TIMEOUT_MS = 180;
     private static final long RETRY_BACKEND_MS = 8000;
     private static final long RECOVERY_TIMEOUT_MS = 600;
@@ -101,23 +101,32 @@ public final class CaptureService extends Service {
     // samples by >40 grey levels; static frames stay at 0-2.
     private static final int PIXEL_DIFF = 40;
     private static final int CHANGED_PIXEL_MIN = 4;
-    private static final int QUIET_PIXELS = 1;
     private static final int STABLE_MS = 450;    // quiet this long after a change before capturing
     private static final int HAND_EDGE_MIN = 14; // horizontal-gradient floor that means "hand strip present"
     private static final long LEAVE_AFTER_MS = 3000;
-    private static final int HAND_HOLD_SAMPLES = 3;
+    /** Central felt band; its green fraction separates a table (>=0.18) from menus/settlement (<=0.04). */
+    private static final float CLOTH_X0 = 0.20f, CLOTH_X1 = 0.80f, CLOTH_Y0 = 0.40f, CLOTH_Y1 = 0.65f;
+    private static final float TABLE_GREEN_MIN = 0.08f;
+    private static final long OPENING_SETTLE_MS = 1200; // wait for the deal animation before recognizing
 
     private volatile int state = STATE_STANDBY;
     private volatile boolean paused;
     private int[] prevTable;
+    private int[] prevHand;
+    private long openingEdgeAt;
     private long lastWatchdogAt;
     private long tableDirtyAt;
     private boolean tableDirty;
-    private long lastHandSeenAt;
-    private int standbyHandHits;
+    private long lastTableSeenAt;
+    private volatile boolean tablePresent;
+    private volatile float lastGreen;
+    private volatile float lastBrightness;
+    private long statusHoldUntil;
+    private boolean wasHandPresent;
+    private long openingCooldownUntil;
     private Button pauseButton;
     private TextView statusView;
-    private final Rect overlayRect = new Rect();
+    private View statusDot;
 
     private static final class PendingCapture {
         final boolean newGame;
@@ -209,18 +218,37 @@ public final class CaptureService extends Service {
         background.setStroke(dp(1), Color.DKGRAY);
         panel.setBackground(background);
 
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusDot = new View(this);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(DOT_STANDBY);
+        statusDot.setBackground(dot);
+        statusRow.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
         statusView = new TextView(this);
         statusView.setTextSize(10);
         statusView.setTextColor(INK);
         statusView.setGravity(Gravity.CENTER_VERTICAL);
         statusView.setIncludeFontPadding(false);
-        statusView.setPadding(0, dp(1), 0, dp(1));
-        panel.addView(statusView);
+        LinearLayout.LayoutParams statusText = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusText.setMargins(dp(4), 0, 0, 0);
+        statusRow.addView(statusView, statusText);
+        panel.addView(statusRow);
         updateStatus();
 
         LinearLayout actions = new LinearLayout(this);
-        button(actions, "开局", () -> scan(true));
-        button(actions, "记牌", () -> scan(false));
+        button(actions, "开局", () -> { if (!busy) scan(true); });
+        button(actions, "记牌", () -> {
+            if (busy) return;
+            if (!hasLocalOpening) {
+                Toast.makeText(this, "请先开局或扫描手牌", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            scan(false);
+        });
         pauseButton = button(actions, "暂停", this::togglePause);
         button(actions, "关闭", this::stopSelf);
         panel.addView(actions);
@@ -274,14 +302,7 @@ public final class CaptureService extends Service {
         panel.setClickable(true);
         installDragTouch(panel, null);
         window.addView(panel, placement);
-        updateOverlayRect();
         checkBackend();
-    }
-
-    private void updateOverlayRect() {
-        if (panel == null || placement == null) return;
-        overlayRect.set(placement.x, placement.y,
-                placement.x + panel.getWidth(), placement.y + panel.getHeight());
     }
 
     private void checkBackend() {
@@ -301,6 +322,7 @@ public final class CaptureService extends Service {
     private void setBackend(boolean ok) {
         connected = ok;
         backend = ok ? origin : null;
+        ui.post(this::updateStatus);
         if (!ok) ui.postDelayed(this::checkBackend, RETRY_BACKEND_MS);
     }
 
@@ -337,7 +359,6 @@ public final class CaptureService extends Service {
                     placement.y = Math.max(0, Math.min(size.y - panel.getHeight(),
                             origin[1] + Math.round(event.getRawY() - down[1])));
                     window.updateViewLayout(panel, placement);
-                    updateOverlayRect();
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -388,9 +409,40 @@ public final class CaptureService extends Service {
 
     private void updateStatus() {
         if (statusView == null) return;
-        String text = paused ? "已暂停" : (state == STATE_IN_GAME ? "对局中" : "待机");
-        statusView.setText(text);
-        statusView.setTextColor(paused ? GRAY : (state == STATE_IN_GAME ? INK : GRAY));
+        if (SystemClock.elapsedRealtime() < statusHoldUntil) return; // keep a transient message
+        String greenText = String.format(java.util.Locale.ROOT, " %.2f", lastGreen);
+        String text;
+        int dot;
+        if (busy) {
+            text = "识别中…";
+            dot = DOT_BUSY;
+        } else if (paused) {
+            text = "已暂停";
+            dot = DOT_PAUSED;
+        } else if (!connected) {
+            text = "后台未连接";
+            dot = DOT_ERROR;
+        } else if (state == STATE_IN_GAME) {
+            text = "已开局" + greenText;
+            dot = DOT_IN_GAME;
+        } else if (tablePresent) {
+            text = "对局中" + greenText;
+            dot = DOT_IN_GAME;
+        } else if (lastBrightness < 10) {
+            text = "无信号";           // capture is black: target app not in front
+            dot = DOT_STANDBY;
+        } else {
+            text = "非牌桌" + greenText; // picture present but no felt
+            dot = DOT_STANDBY;
+        }
+        setStatus(text, dot);
+    }
+
+    private void setStatus(String text, int dotColor) {
+        if (statusView != null) statusView.setText(text);
+        if (statusDot != null && statusDot.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) statusDot.getBackground()).setColor(dotColor);
+        }
     }
 
     // --- capture -------------------------------------------------------------
@@ -403,23 +455,19 @@ public final class CaptureService extends Service {
             return;
         }
         busy = true;
+        updateStatus();
         PendingCapture capture = new PendingCapture(newGame, clickedAt);
         pendingCapture = capture;
         try {
             if (reader == null) throw new IOException("录屏缓冲区不可用");
-            // Clear a frame queued while the overlay was still visible.
+            // 单应用录屏下悬浮窗不在画面里，无需隐藏；只丢弃请求前的旧帧。
             try (Image previous = reader.acquireLatestImage()) {
                 capture.hideRequestedAtNs = System.nanoTime();
-                setOverlaysVisible(false);
             }
             armFrameTimeout(capture, FRAME_TIMEOUT_MS);
         } catch (Exception error) {
             captureFailed(capture, error);
         }
-    }
-
-    private void setOverlaysVisible(boolean visible) {
-        if (panel != null) panel.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void armFrameTimeout(PendingCapture capture, long timeoutMs) {
@@ -497,12 +545,33 @@ public final class CaptureService extends Service {
                     JSONObject tracking = result.optJSONObject("tracking");
                     if (opening) hasLocalOpening = tracking != null && tracking.optBoolean("initialized");
                     showLocalTracking(result, tracking, elapsed);
+                    if (opening) {
+                        if (hasLocalOpening) {
+                            state = STATE_IN_GAME;
+                            lastTableSeenAt = SystemClock.elapsedRealtime();
+                            prevTable = null;
+                            tableDirty = false;
+                            setStatus("已记录 27 张", DOT_IN_GAME);
+                            statusHoldUntil = SystemClock.elapsedRealtime() + 1500;
+                            ui.postDelayed(this::updateStatus, 1500);
+                        } else {
+                            state = STATE_STANDBY;
+                            openingEdgeAt = 0;
+                            openingCooldownUntil = SystemClock.elapsedRealtime() + 5000;
+                            setStatus("未识别到牌桌", DOT_ERROR);
+                            statusHoldUntil = SystemClock.elapsedRealtime() + 1600;
+                            ui.postDelayed(this::updateStatus, 1600);
+                        }
+                    } else {
+                        updateStatus();
+                    }
                 });
             } catch (Exception | LinkageError error) {
                 Log.w("CardCapture", "Device recognition failed", error);
                 ui.post(() -> {
                     busy = false;
-                    Toast.makeText(this, "识别失败，请重试", Toast.LENGTH_SHORT).show();
+                    setStatus("识别失败", DOT_ERROR);
+                    ui.postDelayed(this::updateStatus, 1600);
                 });
             }
         });
@@ -527,6 +596,11 @@ public final class CaptureService extends Service {
     private static final int ORANGE = Color.rgb(0xd9, 0x6c, 0x00);
     private static final int GRAY = Color.rgb(0x8a, 0x94, 0x8e);
     private static final int WILD_MARK = Color.rgb(0xf0, 0xc8, 0x6e);
+    private static final int DOT_STANDBY = Color.rgb(0x9e, 0x9e, 0x9e);
+    private static final int DOT_IN_GAME = Color.rgb(0x2e, 0x8b, 0x57);
+    private static final int DOT_PAUSED = Color.rgb(0xd9, 0x6c, 0x00);
+    private static final int DOT_BUSY = Color.rgb(0x1e, 0x88, 0xe5);
+    private static final int DOT_ERROR = Color.rgb(0xb5, 0x2c, 0x39);
     private static final String INVENTORY_RANKS = "AKQJT98765432";
 
     /** 简洁版 2×8: ♥ 大 小 A K Q J 10 / 9…2; 完整版 3×5: 大 小 A K Q / J 10 9 8 7 / 6…2. */
@@ -770,8 +844,7 @@ public final class CaptureService extends Service {
     private void finishWaiting(PendingCapture capture) {
         if (capture.timeout != null) ui.removeCallbacks(capture.timeout);
         pendingCapture = null;
-        setOverlaysVisible(true);
-        prevTable = null; // rebaseline after the overlay reappears so it is not seen as a change
+        prevTable = null; // rebaseline so the post-capture frame is not seen as a change
     }
 
     private void captureFailed(PendingCapture capture, Exception error) {
@@ -793,33 +866,50 @@ public final class CaptureService extends Service {
         int width = frame.getWidth(), height = frame.getHeight();
         int rowStride = plane.getRowStride(), pixelStride = plane.getPixelStride();
         int[] table = sampleBand(plane, width, height, rowStride, pixelStride,
-                TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, overlayRect);
+                TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, null);
         int[] hand = sampleBand(plane, width, height, rowStride, pixelStride,
-                HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, overlayRect);
+                HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, null);
         int changed = countChanged(prevTable, table, PIXEL_DIFF);
         prevTable = table;
         int handEdge = meanHorizontalGradient(hand, 40);
 
+        // Stage 1: is this a table at all? The green felt is the decisive feature
+        // (table >=0.18, menus/settlement <=0.04, desktop 0.0).
+        sampleFelt(plane, width, height, rowStride, pixelStride);
+        float green = lastGreen;
+        boolean tableNow = green >= TABLE_GREEN_MIN;
+        tablePresent = tableNow;
+        if (tableNow) lastTableSeenAt = now;
+        updateStatus();
+
         if (state == STATE_STANDBY) {
-            if (handEdge >= HAND_EDGE_MIN) {
-                standbyHandHits++;
-                if (standbyHandHits >= HAND_HOLD_SAMPLES) {
-                    standbyHandHits = 0;
-                    enterGame();
-                }
-            } else {
-                standbyHandHits = 0;
+            // Stage 2: on a table, wait for the hand strip to appear and settle.
+            // Auto-opening can be switched off on the main page; the manual button always works.
+            boolean autoOpening = getSharedPreferences("assistant", MODE_PRIVATE)
+                    .getBoolean("auto_opening", true);
+            boolean handPresent = tableNow && handEdge >= HAND_EDGE_MIN;
+            int handChanged = countChanged(prevHand, hand, PIXEL_DIFF);
+            prevHand = hand;
+            if (autoOpening && handPresent && !wasHandPresent && now > openingCooldownUntil) {
+                openingEdgeAt = now;
+                Log.i("CardCapture", "Hand strip appeared on table, waiting for settle (green=" + green + ")");
+            }
+            wasHandPresent = handPresent;
+            if (openingEdgeAt > 0 && handPresent && handChanged < CHANGED_PIXEL_MIN
+                    && now - openingEdgeAt > OPENING_SETTLE_MS) {
+                openingEdgeAt = 0;
+                Log.i("CardCapture", "Opening settled, capturing");
+                scan(true);
             }
             if ((now & 0x7FF) < WATCHDOG_INTERVAL_MS) { // occasional calibration log
-                Log.i("CardCapture", "standby handEdge=" + handEdge + " changed=" + changed);
+                Log.i("CardCapture", "standby green=" + green + " handEdge=" + handEdge
+                        + " handChanged=" + handChanged);
             }
             return;
         }
 
-        // In game: leave when the hand strip disappears for a while.
-        if (handEdge >= HAND_EDGE_MIN) {
-            lastHandSeenAt = now;
-        } else if (now - lastHandSeenAt > LEAVE_AFTER_MS) {
+        // In game: leave when the felt disappears for a while (settlement/menu).
+        if (!tableNow && now - lastTableSeenAt > LEAVE_AFTER_MS) {
             leaveGame();
             return;
         }
@@ -827,11 +917,51 @@ public final class CaptureService extends Service {
         if (changed >= CHANGED_PIXEL_MIN) {
             tableDirty = true;
             tableDirtyAt = now;
-        } else if (tableDirty && changed <= QUIET_PIXELS && now - tableDirtyAt > STABLE_MS) {
+        } else if (tableDirty && changed < CHANGED_PIXEL_MIN && now - tableDirtyAt > STABLE_MS) {
             tableDirty = false;
             Log.i("CardCapture", "Auto-capturing settled table change (changed=" + changed + ")");
             scan(false);
         }
+    }
+
+    /** Fraction of sampled central-felt pixels that are the green tablecloth, plus mean brightness. */
+    private void sampleFelt(Image.Plane plane, int width, int height, int rowStride, int pixelStride) {
+        java.nio.ByteBuffer buffer = plane.getBuffer();
+        int capacity = buffer.capacity();
+        int green = 0, total = 0;
+        long bright = 0;
+        for (int r = 0; r < 6; r++) {
+            int y = Math.round(height * (CLOTH_Y0 + (CLOTH_Y1 - CLOTH_Y0) * (r + 0.5f) / 6));
+            for (int c = 0; c < 24; c++) {
+                int x = Math.round(width * (CLOTH_X0 + (CLOTH_X1 - CLOTH_X0) * (c + 0.5f) / 24));
+                int offset = y * rowStride + x * pixelStride;
+                if (offset + 2 >= capacity) continue;
+                int r8 = buffer.get(offset) & 0xFF;
+                int g8 = buffer.get(offset + 1) & 0xFF;
+                int b8 = buffer.get(offset + 2) & 0xFF;
+                if (isFeltGreen(r8, g8, b8)) green++;
+                bright += Math.max(r8, Math.max(g8, b8));
+                total++;
+            }
+        }
+        lastGreen = total == 0 ? 0f : (float) green / total;
+        lastBrightness = total == 0 ? 0f : (float) bright / total;
+    }
+
+    /** HSV test for the felt: hue 70..200 deg (the live felt is teal ~175),
+     *  saturation >= 45/255, value >= 100. */
+    private static boolean isFeltGreen(int r, int g, int b) {
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        if (max < 100 || max == 0) return false;
+        int diff = max - min;
+        if (diff * 255 / max < 45) return false;
+        float hue;
+        if (max == r) hue = 60f * (((g - b) / (float) diff) % 6f);
+        else if (max == g) hue = 60f * ((b - r) / (float) diff + 2f);
+        else hue = 60f * ((r - g) / (float) diff + 4f);
+        if (hue < 0) hue += 360f;
+        return hue >= 70f && hue <= 200f;
     }
 
     /** Downsample a normalized band into a grayscale signature without building a full Bitmap. */
@@ -882,21 +1012,13 @@ public final class CaptureService extends Service {
         return (int) (sum / (rows * (cols - 1)));
     }
 
-    private void enterGame() {
-        state = STATE_IN_GAME;
-        lastHandSeenAt = SystemClock.elapsedRealtime();
-        tableDirty = false;
-        prevTable = null;
-        ui.post(this::updateStatus);
-        Log.i("CardCapture", "Table detected, auto-starting a new deal");
-        scan(true);
-    }
-
     private void leaveGame() {
         state = STATE_STANDBY;
         tableDirty = false;
         prevTable = null;
-        standbyHandHits = 0;
+        prevHand = null;
+        openingEdgeAt = 0;
+        wasHandPresent = false;
         ui.post(this::updateStatus);
         Log.i("CardCapture", "Left the table, back to standby");
     }
