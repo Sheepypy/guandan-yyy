@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "GUANDAN_PYTHONW=%~dp0..\guandan-nn\.venv\Scripts\pythonw.exe"
+set "GUANDAN_PYTHONW=%~dp0..\game-server\.venv\Scripts\pythonw.exe"
 if exist "%GUANDAN_PYTHONW%" (
     start "" "%GUANDAN_PYTHONW%" "%~dp0manual_capture_ui.py"
     exit /b 0

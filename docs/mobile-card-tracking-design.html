@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手机记牌链路设计</title>
+<style>
+:root{color-scheme:light;--ink:#172536;--muted:#52657a;--accent:#116b5d;--line:#d6e2e0;--pale:#e9f5f0}
+*{box-sizing:border-box}body{margin:0;background:#f4f7f6;color:var(--ink);font:16px/1.7 "Microsoft YaHei",sans-serif}
+header{background:#123d3a;color:white;padding:38px max(24px,calc((100vw - 1100px)/2))}header p{color:#c3e2da;margin:5px 0}
+main{max-width:1100px;margin:auto;padding:25px 24px 60px}h1{font-size:30px;margin:0}h2{margin-top:44px;border-bottom:2px solid var(--line);padding-bottom:8px}h3{margin-bottom:8px}
+nav{display:flex;gap:14px;flex-wrap:wrap}a{color:#087665}nav a{background:white;border:1px solid var(--line);border-radius:6px;padding:5px 11px;text-decoration:none}
+.lead,.note{background:white;border-left:4px solid #2a9d82;padding:14px 18px}.note{border-color:#d89a32;background:#fffaf0}
+table{border-collapse:collapse;width:100%;background:white}th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:var(--pale)}code{font-family:Consolas,monospace;color:#805000;overflow-wrap:anywhere}
+.flow{display:flex;flex-direction:column;align-items:center;gap:0;background:white;border:1px solid var(--line);padding:24px;overflow:auto}.node{border:1px solid #78b2a5;border-radius:9px;background:#f0faf6;text-align:center;padding:10px 18px;min-width:min(100%,340px);max-width:580px}.node strong{display:block;color:#075e50}.arrow{font-size:23px;color:#3c8a78;line-height:1.2}.branches{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:850px}.branches .node{min-width:0;height:100%}.small{font-size:14px;color:var(--muted)}@media(max-width:650px){.branches{grid-template-columns:1fr}header{padding:28px 20px}main{padding:15px}table{font-size:14px}}
+.diagram-wrap{background:white;border:1px solid var(--line);overflow-x:auto;padding:16px}.diagram-wrap svg{display:block;width:100%;min-width:680px;height:auto}
+</style>
+</head>
+<body>
+<header><p>GUANDAN · ANDROID</p><h1>手机记牌链路设计</h1><p>从实时游戏画面到出牌历史与悬浮窗更新</p></header>
+<main>
+<p class="lead">手机助手通过 Android MediaProjection 获取实时游戏画面，并从中识别《大掼蛋》的牌桌和牌面，计算剩余牌数后显示在悬浮窗。采集画面需要用户授予系统录屏权限。此前的对局视频用于离线回放测试，电脑监控可选。</p>
+<nav aria-label="目录"><a href="#terms">关键概念</a><a href="#flow">识别流程</a><a href="#trigger">采集触发</a><a href="#recognition">识别与记牌</a><a href="#timing">耗时口径</a><a href="#code">代码入口</a></nav>
+<h2 id="terms">关键概念</h2>
+<table><thead><tr><th>术语</th><th>含义与作用</th></tr></thead><tbody>
+<tr><td>待机</td><td>助手尚未建立有效的本局记牌状态。启动后、开局识别未通过或离开牌桌后进入此状态；自动模式下持续检查牌桌和手牌，等待采集开局。</td></tr>
+<tr><td>开局采集</td><td>读取并校验本局级牌和自己的 27 张初始手牌，建立后续记牌的起点。开局校验通过后助手进入局中状态。</td></tr>
+<tr><td>局中</td><td>助手已建立有效开局记录，可以识别各家出牌并更新记牌。它是助手内部的状态，牌桌是否存在仍由当前画面单独判断。</td></tr>
+<tr><td>画面帧与采样</td><td>画面帧是屏幕当前的一张图。采样是从帧的固定位置读取少量像素，用于快速判断牌桌和桌面变化；需要识别时才将整帧交给识别链路。</td></tr>
+<tr><td>桌面稳定</td><td>桌面采样在最后一次明显变化后达到设定等待时间。它是程序根据采样点得出的判断，完整画面的动画状态需要结合实际效果验证。</td></tr>
+<tr><td>未见牌</td><td>从两副牌中扣除开局自己的手牌以及其他座位已计入的出牌后，尚未公开见到的牌；用于悬浮窗的剩余牌数显示。</td></tr>
+</tbody></table>
+<h2 id="flow">识别流程</h2>
+<p>以下流程按每次画面帧到达后的实际处理顺序展示。蓝色节点表示当前分支的出口。新帧到达时由系统触发下一次回调。</p><div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 2800" role="img" aria-label="自动采样、开局与局中采集流程">
+<defs><marker id="flowArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#276c60"/></marker></defs>
+<style>.f-box{fill:#edf8f4;stroke:#287c6b;stroke-width:2}.f-decision{fill:#fff5db;stroke:#b67b1c;stroke-width:2}.f-end{fill:#e7f1ff;stroke:#4474a3;stroke-width:2}.f-wire,.f-arrow{fill:none;stroke:#276c60;stroke-width:2}.f-arrow{marker-end:url(#flowArrow)}.f-text,.f-label{font:17px "Microsoft YaHei",sans-serif;fill:#172536;text-anchor:middle}.f-label{font-size:15px;fill:#855b17}</style>
+<rect class="f-end" x="545.0" y="20" width="350" height="56" rx="24"/>
+<text class="f-text" x="720" y="54.0">系统送来画面帧</text>
+<path class="f-arrow" d="M720 76 V102"/>
+<polygon class="f-decision" points="720,102 895.0,145.0 720,188 545.0,145.0"/>
+<text class="f-text" x="720" y="151.0">已有取帧请求？</text>
+<path class="f-arrow" d="M895 145 H1055"/>
+<text class="f-label" x="958" y="133">是</text>
+<rect class="f-end" x="1055.0" y="117" width="280" height="56" rx="24"/>
+<text class="f-text" x="1195" y="151.0">A · 校验请求帧</text>
+<path class="f-arrow" d="M720 188 V218"/>
+<text class="f-label" x="736" y="207.0">否</text>
+<polygon class="f-decision" points="720,218 895.0,261.0 720,304 545.0,261.0"/>
+<text class="f-text" x="720" y="267.0">允许自动采样？</text>
+<path class="f-wire" d="M895 261 H1390"/>
+<text class="f-label" x="940" y="249">否</text>
+<circle cx="1390" cy="261" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M720 304 V334"/>
+<text class="f-label" x="736" y="323.0">是</text>
+<polygon class="f-decision" points="720,334 895.0,377.0 720,420 545.0,377.0"/>
+<text class="f-text" x="720" y="383.0">距上次采样至少 80 ms？</text>
+<path class="f-wire" d="M895 377 H1390"/>
+<text class="f-label" x="940" y="365">否</text>
+<circle cx="1390" cy="377" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M720 420 V445"/>
+<text class="f-label" x="736" y="436.5">是</text>
+<rect class="f-box" x="545.0" y="445" width="350" height="56" rx="3"/>
+<text class="f-text" x="720" y="479.0">计算中央区域桌布颜色比例</text>
+<path class="f-arrow" d="M720 501 V526"/>
+<polygon class="f-decision" points="720,526 895.0,569.0 720,612 545.0,569.0"/>
+<text class="f-text" x="720" y="575.0">桌布颜色比例 ≥ 8%？</text>
+<path class="f-arrow" d="M545 569 H360 V630"/>
+<text class="f-label" x="475" y="557">是</text>
+<rect class="f-box" x="185.0" y="630" width="350" height="56" rx="3"/>
+<text class="f-text" x="360" y="664.0">标记为牌桌，更新时间</text>
+<path class="f-arrow" d="M895 569 H1080 V630"/>
+<text class="f-label" x="970" y="557">否</text>
+<rect class="f-box" x="905.0" y="630" width="350" height="56" rx="3"/>
+<text class="f-text" x="1080" y="664.0">标记为非牌桌，保留时间</text>
+<path class="f-wire" d="M360 686 V710 H1080 V686"/>
+<path class="f-arrow" d="M720 710 V738"/>
+<polygon class="f-decision" points="720,738 895.0,781.0 720,824 545.0,781.0"/>
+<text class="f-text" x="720" y="787.0">助手已进入局中？</text>
+<path class="f-arrow" d="M545 781 H360 V868"/>
+<text class="f-label" x="465" y="769">否 · 待机</text>
+<path class="f-arrow" d="M895 781 H1080 V868"/>
+<text class="f-label" x="970" y="769">是 · 局中</text>
+<polygon class="f-decision" points="360,868 535.0,911.0 360,954 185.0,911.0"/>
+<text class="f-text" x="360" y="917.0">当前画面是牌桌？</text>
+<path class="f-arrow" d="M185 911 H160 V972"/>
+<text class="f-label" x="125" y="900">否</text>
+<rect class="f-box" x="47.5" y="972" width="225" height="56" rx="3"/>
+<text class="f-text" x="160" y="1006.0">清除手牌基准和计时</text>
+<path class="f-wire" d="M160 1028 V1048 H55"/>
+<circle cx="55" cy="1048" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M360 954 V982"/>
+<text class="f-label" x="376" y="972.0">是</text>
+<rect class="f-box" x="343.0" y="982" width="190" height="56" rx="3"/>
+<text class="f-text" x="438" y="1016.0">采样手牌区域</text>
+<path class="f-arrow" d="M438 1038 V1050 H360 V1070"/>
+<polygon class="f-decision" points="360,1070 535.0,1113.0 360,1156 185.0,1113.0"/>
+<text class="f-text" x="360" y="1119.0">检测到手牌？</text>
+<path class="f-arrow" d="M185 1113 H130 V1168"/>
+<text class="f-label" x="125" y="1100">否</text>
+<rect class="f-box" x="45.0" y="1168" width="170" height="56" rx="3"/>
+<text class="f-text" x="130" y="1202.0">清除开局计时</text>
+<path class="f-wire" d="M130 1224 V1239 H55"/>
+<circle cx="55" cy="1239" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M360 1156 V1190"/>
+<text class="f-label" x="376" y="1177.0">是</text>
+<polygon class="f-decision" points="360,1190 535.0,1233.0 360,1276 185.0,1233.0"/>
+<text class="f-text" x="360" y="1239.0">已有手牌出现时间？</text>
+<path class="f-arrow" d="M535 1233 H690 V1290"/>
+<text class="f-label" x="610" y="1221">否</text>
+<rect class="f-box" x="575.0" y="1290" width="230" height="56" rx="3"/>
+<text class="f-text" x="690" y="1324.0">记录首次出现时间</text>
+<path class="f-arrow" d="M690 1346 V1360 H360 V1380"/>
+<path class="f-arrow" d="M360 1276 V1380"/>
+<text class="f-label" x="376" y="1332.0">是</text>
+<polygon class="f-decision" points="360,1380 535.0,1423.0 360,1466 185.0,1423.0"/>
+<text class="f-text" x="360" y="1429.0">自动识别开局已开启？</text>
+<path class="f-wire" d="M185 1423 H55"/>
+<text class="f-label" x="135" y="1413">否</text>
+<circle cx="55" cy="1423" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M360 1466 V1500"/>
+<text class="f-label" x="376" y="1487.0">是</text>
+<polygon class="f-decision" points="360,1500 535.0,1543.0 360,1586 185.0,1543.0"/>
+<text class="f-text" x="360" y="1549.0">手牌出现超过 1200 ms？</text>
+<path class="f-wire" d="M185 1543 H55"/>
+<text class="f-label" x="135" y="1533">否</text>
+<circle cx="55" cy="1543" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M360 1586 V1620"/>
+<text class="f-label" x="376" y="1607.0">是</text>
+<polygon class="f-decision" points="360,1620 535.0,1663.0 360,1706 185.0,1663.0"/>
+<text class="f-text" x="360" y="1669.0">变化点少于 4 个？</text>
+<path class="f-wire" d="M185 1663 H55"/>
+<text class="f-label" x="135" y="1653">否</text>
+<circle cx="55" cy="1663" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M360 1706 V1740"/>
+<text class="f-label" x="376" y="1727.0">是</text>
+<rect class="f-box" x="185.0" y="1740" width="350" height="56" rx="3"/>
+<text class="f-text" x="360" y="1774.0">登记开局取帧请求</text>
+<path class="f-wire" d="M360 1796 V1835 H55"/>
+<circle cx="55" cy="1835" r="4" fill="#276c60"/>
+<polygon class="f-decision" points="1080,868 1255.0,911.0 1080,954 905.0,911.0"/>
+<text class="f-text" x="1080" y="917.0">当前非牌桌且离桌超 3 秒？</text>
+<path class="f-arrow" d="M905 911 H770 V990"/>
+<text class="f-label" x="850" y="899">是</text>
+<polygon class="f-decision" points="770,990 880.0,1033.0 770,1076 660.0,1033.0"/>
+<text class="f-text" x="770" y="1039.0">识别器空闲？</text>
+<path class="f-arrow" d="M880 1033 H990 V1120"/>
+<text class="f-label" x="920" y="1021">是</text>
+<rect class="f-box" x="900.0" y="1120" width="180" height="56" rx="3"/>
+<text class="f-text" x="990" y="1154.0">返回待机</text>
+<path class="f-wire" d="M660 1033 H620 V1090 H845 V1880 H55"/>
+<text class="f-label" x="630" y="1021">否</text>
+<circle cx="55" cy="1880" r="4" fill="#276c60"/>
+<path class="f-wire" d="M990 1176 V1195 H845"/>
+<circle cx="845" cy="1195" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 954 V1005"/>
+<text class="f-label" x="1096" y="983.5">否</text>
+<rect class="f-box" x="940.0" y="1005" width="320" height="56" rx="3"/>
+<text class="f-text" x="1100" y="1039.0">采样出牌区，计算亮度差分</text>
+<path class="f-arrow" d="M1100 1061 V1200 H1080 V1230"/>
+<polygon class="f-decision" points="1080,1230 1255.0,1273.0 1080,1316 905.0,1273.0"/>
+<text class="f-text" x="1080" y="1279.0">本帧检测到明显变化？</text>
+<path class="f-arrow" d="M1255 1273 H1315 V1320"/>
+<text class="f-label" x="1280" y="1261">是</text>
+<rect class="f-box" x="1255.0" y="1320" width="120" height="56" rx="3"/>
+<text class="f-text" x="1315" y="1354.0">更新时间</text>
+<path class="f-wire" d="M1315 1376 V1391 H1390"/>
+<circle cx="1390" cy="1391" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1316 V1410"/>
+<text class="f-label" x="1096" y="1367.0">否</text>
+<polygon class="f-decision" points="1080,1410 1255.0,1453.0 1080,1496 905.0,1453.0"/>
+<text class="f-text" x="1080" y="1459.0">已有未处理的桌面变化？</text>
+<path class="f-wire" d="M1255 1453 H1390"/>
+<text class="f-label" x="1310" y="1443">否</text>
+<circle cx="1390" cy="1453" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1496 V1530"/>
+<text class="f-label" x="1096" y="1517.0">是</text>
+<polygon class="f-decision" points="1080,1530 1255.0,1573.0 1080,1616 905.0,1573.0"/>
+<text class="f-text" x="1080" y="1579.0">距最后变化至少 160 ms？</text>
+<path class="f-wire" d="M1255 1573 H1390"/>
+<text class="f-label" x="1310" y="1563">否</text>
+<circle cx="1390" cy="1573" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1616 V1650"/>
+<text class="f-label" x="1096" y="1637.0">是</text>
+<polygon class="f-decision" points="1080,1650 1255.0,1693.0 1080,1736 905.0,1693.0"/>
+<text class="f-text" x="1080" y="1699.0">当前画面是牌桌？</text>
+<path class="f-wire" d="M1255 1693 H1390"/>
+<text class="f-label" x="1310" y="1683">否</text>
+<circle cx="1390" cy="1693" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1736 V1770"/>
+<text class="f-label" x="1096" y="1757.0">是</text>
+<polygon class="f-decision" points="1080,1770 1255.0,1813.0 1080,1856 905.0,1813.0"/>
+<text class="f-text" x="1080" y="1819.0">本局开局有效？</text>
+<path class="f-wire" d="M1255 1813 H1390"/>
+<text class="f-label" x="1310" y="1803">否</text>
+<circle cx="1390" cy="1813" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1856 V1890"/>
+<text class="f-label" x="1096" y="1877.0">是</text>
+<polygon class="f-decision" points="1080,1890 1255.0,1933.0 1080,1976 905.0,1933.0"/>
+<text class="f-text" x="1080" y="1939.0">识别器空闲？</text>
+<path class="f-wire" d="M1255 1933 H1390"/>
+<text class="f-label" x="1310" y="1923">否</text>
+<circle cx="1390" cy="1933" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 1976 V2010"/>
+<text class="f-label" x="1096" y="1997.0">是</text>
+<polygon class="f-decision" points="1080,2010 1255.0,2053.0 1080,2096 905.0,2053.0"/>
+<text class="f-text" x="1080" y="2059.0">当前帧可以提交识别？</text>
+<path class="f-wire" d="M1255 2053 H1390"/>
+<text class="f-label" x="1310" y="2043">否</text>
+<circle cx="1390" cy="2053" r="4" fill="#276c60"/>
+<path class="f-arrow" d="M1080 2096 V2130"/>
+<text class="f-label" x="1096" y="2117.0">是</text>
+<rect class="f-box" x="905.0" y="2130" width="350" height="56" rx="3"/>
+<text class="f-text" x="1080" y="2164.0">复制本帧，提交后台识别 B</text>
+<path class="f-wire" d="M1080 2186 V2210 H1390"/>
+<circle cx="1390" cy="2210" r="4" fill="#276c60"/>
+<path class="f-wire" d="M55 1048 V2260 H1390 V261"/>
+<path class="f-arrow" d="M720 2260 V2300"/>
+<circle cx="720" cy="2260" r="4" fill="#276c60"/>
+<rect class="f-end" x="545.0" y="2300" width="350" height="56" rx="24"/>
+<text class="f-text" x="720" y="2334.0">结束本次回调</text>
+<text class="f-text" x="720" y="2410">A · 请求帧处理细节　　　　　　 B · 后台任务</text>
+<rect class="f-box" x="105.0" y="2440" width="350" height="56" rx="3"/>
+<text class="f-text" x="280" y="2474.0">A · 检查请求帧是否有效</text>
+<path class="f-arrow" d="M280 2496 V2520"/>
+<polygon class="f-decision" points="280,2520 455.0,2563.0 280,2606 105.0,2563.0"/>
+<text class="f-text" x="280" y="2569.0">收到有效帧？</text>
+<path class="f-arrow" d="M105 2563 H85 V2630"/>
+<text class="f-label" x="75" y="2548">否</text>
+<rect class="f-box" x="25.0" y="2630" width="230" height="56" rx="3"/>
+<text class="f-text" x="135" y="2664.0">保留请求，交由超时回调</text>
+<path class="f-arrow" d="M280 2606 V2618 H405 V2660"/>
+<text class="f-label" x="296" y="2637.0">是</text>
+<rect class="f-box" x="255.0" y="2660" width="300" height="56" rx="3"/>
+<text class="f-text" x="405" y="2694.0">后台识别手牌或局中出牌</text>
+<path class="f-arrow" d="M405 2716 V2740"/>
+<rect class="f-end" x="255.0" y="2740" width="300" height="56" rx="24"/>
+<text class="f-text" x="405" y="2774.0">主线程应用识别结果</text>
+<rect class="f-box" x="905.0" y="2440" width="350" height="56" rx="3"/>
+<text class="f-text" x="1080" y="2474.0">B · 后台编码并识别四座出牌</text>
+<path class="f-arrow" d="M1080 2496 V2520"/>
+<rect class="f-end" x="930.0" y="2520" width="300" height="56" rx="24"/>
+<text class="f-text" x="1080" y="2554.0">主线程应用识别结果</text>
+<path class="f-wire" d="M1335 145 H1390 V261"/><circle cx="1390" cy="261" r="4" fill="#276c60"/>
+</svg></div><p class="note">图中 A 表示由后续画面触发的取帧回调。登记请求后立即结束当前回调。收到请求之后的有效帧才进入后台编码。约 180 ms 未取得有效帧时重连采集 Surface，再等约 600 ms；黑帧继续等，重连失败或再次超时则结束请求。自动开局与手动采集共用这条取帧路径，手动记牌的识别结果回到局中流程。</p><p class="small">局中提交识别后，本次回调即可结束。后台处理期间仍可采样后续帧；待识别空闲才能再次提交。当前帧是黑帧时跳过识别，保留桌面变化标记。手动“开局”和“记牌”会直接请求新帧，手动记牌要求助手处于局中且开局有效。“结束本次回调”表示当前代码直接返回。系统送来新画面时，会再次调用 onFrameAvailable()，从图顶部重新判断；暂停或等待手动请求帧时暂不自动采样。</p><h2 id="trigger">采集触发和状态</h2>
+<table><thead><tr><th>阶段</th><th>当前行为</th></tr></thead><tbody>
+<tr><td>进入牌桌</td><td>取样桌布绿色比例，待机时若不是牌桌则提前结束本帧；是牌桌才采样手牌区域并结合边缘判断手牌是否出现。检测到手牌出现时开始计时，手牌消失时清除计时。开启自动开局时，手牌仍在且已出现超过 1200 ms、当前采样帧手牌变化低，才触发开局采集。</td></tr>
+<tr><td>局中变化</td><td>每隔至少 80 ms 检查一次桌面采样签名。32 × 8 个采样点中，至少 4 点的亮度变化超过 40 时，更新最后变化时间。</td></tr>
+<tr><td>等待稳定</td><td>最后一次检测到明显变化后至少等待 160 ms，且处于牌桌、已有有效开局、识别器空闲时，使用当前帧发起识别。160 ms 是采样稳定门槛，无法保证每个牌面动画都已结束。</td></tr>
+<tr><td>并行采样</td><td>局中识别忙碌时继续采样，后续变化的稳定等待可以与当前识别重叠。识别完成后，仍需后续画面帧到来并满足条件才能采集。</td></tr>
+<tr><td>手动采集</td><td>“开局”或“记牌”请求等待新帧，超时后尝试恢复屏幕采集 Surface。未完成开局时不能采集局中记录。</td></tr>
+<tr><td>离开牌桌</td><td>桌布消失超过 3 秒时，本次采样不再检查桌面变化；识别空闲时回到待机并清除有效开局标记；识别忙碌时等待后续采样再次检查。暂停后停止自动采样，恢复时重新建立桌面基准。</td></tr>
+</tbody></table>
+<p class="note">开局取帧失败、识别异常或校验未通过时，助手回到待机，清除有效开局标记及旧计数。后续采样再次检测到手牌时重新计时，超过 1200 ms 且本帧变化较小时允许自动重试。出牌区亮度差分只在局中且通过离桌检查后计算。</p>
+<h2 id="recognition">识别与记牌</h2>
+<table><thead><tr><th>步骤</th><th>输入与处理</th><th>输出及条件</th></tr></thead><tbody>
+<tr><td>图像校验</td><td>本地 JPEG 解码，检查格式、大小和图像方差。</td><td>解码失败或空白画面产生错误，避免对无效截图记牌。</td></tr>
+<tr><td>级牌</td><td>读取双方级牌区域，OCR 使用端侧 ONNX。局中将区域缩略图与上次 OCR 参考图比较。</td><td>变化小则复用，变化明显重新 OCR。当前帧无法确认时，局中可回退到开局确认级牌。</td></tr>
+<tr><td>开局手牌</td><td>牌面 ONNX 提供候选框，结合牌角定位，v3 字形模板识别点数、花色和大小王。</td><td>牌角和已识别牌均为 27、级牌有效、单张牌不超过两副牌数量时，通过开局校验。</td></tr>
+<tr><td>四座出牌</td><td>对自己、下家、对家、上家分别查找桌面出牌牌角并识别。座位行的坐标、级牌和图像区域完全匹配时可复用已读清结果。</td><td>每座得到牌列表。无法确定的牌位保留未知值。本人出牌直接读取本人出牌区。</td></tr>
+<tr><td>状态与遮挡</td><td>识别各座“不出”和本人待出牌提示。遮挡场景结合花色与合法牌型约束。</td><td>仅在规则可确定时补全，结果包含状态和推断来源。</td></tr>
+<tr><td>历史与未见牌</td><td>按采集记录顺序处理各座观察，重复牌面或持续过牌不重复记入。部分牌面可在后续观察兼容时合并。</td><td>开局从两副牌中扣除自己的手牌，其他座位已确认出牌再从未见牌中扣除。自己的出牌保留在历史中。</td></tr>
+</tbody></table>
+<p class="note">规则中的逆时针座位顺序为自己、下家、对家、上家。当前局中仍扫描四个座位，历史用于去重和记账，不能保证只检查预测的下一位，也不能保证快速连续动作一定不会漏采。</p>
+<p>帧回调在主线程完成画面复制和黑屏检查，再把独立的图片交给识别线程做 JPEG 编码和推理。JPEG 和 ONNX 张量通过字节数组在 Java 与 Python 间传递。牌格在显示数据或布局变化时刷新，座位余牌行复用已有控件。电脑监控最多保留 8 个待执行任务，积压时优先丢弃旧的局中上传任务。开始新一局时清理上一局尚未上传的任务。连接失败只安排一次后续探测，手机首页的手动和自动探测共用同一个进行中标记。</p>
+<h2 id="timing">耗时与日志</h2>
+<p>以下为 2026-12-11 同一台手机播放原录屏第 22–65 秒的样本，采集于 JPEG 编码移到后台之前。累计值和各阶段值有包含关系，不能全部相加。</p>
+<table><thead><tr><th>字段或阶段</th><th>范围</th><th>样本参考</th></tr></thead><tbody>
+<tr><td><code>last_change_to_ui_ms</code></td><td>最后一次检测到桌面变化 → 界面更新调用完成</td><td>12 次局中识别，中位数 739 ms，范围 573–1192 ms，包含稳定等待。</td></tr>
+<tr><td><code>end_to_ui_ms</code></td><td>触发采集 → 界面更新调用完成</td><td>同批样本中位数 552 ms，不包含触发前的稳定等待。</td></tr>
+<tr><td><code>frame_copy_ms</code> / <code>jpeg_ms</code></td><td>单次画面复制 / JPEG 编码</td><td>复制约 20–40 ms，编码中位数约 50 ms。</td></tr>
+<tr><td><code>decode_validate_ms</code></td><td>单次 JPEG 解码及图像校验</td><td>中位数约 163 ms。</td></tr>
+<tr><td><code>level_ocr_ms</code></td><td>级牌区域比较及必要时 OCR</td><td>复用时约 0.3 ms，重新识别约 144 ms。</td></tr>
+<tr><td><code>table_ms</code> / <code>table_states_rules_ms</code></td><td>桌面牌识别 / 状态和遮挡处理</td><td>桌面牌约 30–120 ms，状态与规则约 60 ms。</td></tr>
+<tr><td><code>local_total_ms</code> / <code>ui_apply_ms</code></td><td>本地识别调用整体 / 主线程界面更新调用</td><td>本地处理中位数约 444 ms，界面更新约 30 ms。</td></tr>
+</tbody></table>
+<p class="small">两个累计中位数之差仅供粗略参考，并非逐次等待时长的中位数。计时终点为控件更新调用完成，未包含屏幕下一帧实际呈现。采样时间不一定等于玩家牌面完全稳定的真实时刻。</p>
+<p>查看手机日志：<code>adb logcat -s CardTiming:I '*:S'</code>。完整对局、快速连出、换局及遮挡准确率仍需进一步核对。</p>
+<h2 id="code">代码入口与边界</h2>
+<table><thead><tr><th>位置</th><th>职责</th></tr></thead><tbody>
+<tr><td><a href="../android-assistant/app/src/main/java/local/cardassist/CaptureService.java">CaptureService.java</a></td><td>屏幕采集、自动采样、帧准备、调度、悬浮窗和计时。</td></tr>
+<tr><td><a href="../android-assistant/app/src/main/java/local/cardassist/LocalCardDetector.java">LocalCardDetector.java</a></td><td>加载端侧 ONNX Runtime 模型并桥接 Python。</td></tr>
+<tr><td><a href="../android-assistant/app/src/main/python/device_game.py">device_game.py</a></td><td>手机识别适配、级牌与出牌行缓存、识别记录和记牌调用。</td></tr>
+<tr><td><a href="../game-server/src/api/mobile_assist.py">mobile_assist.py</a></td><td>共享的图片校验、开局与桌面识别入口及遮挡恢复。</td></tr>
+<tr><td><a href="../game-server/src/api/card_tracking.py">card_tracking.py</a></td><td>逐手去重、部分结果合并、历史和未见牌计算。</td></tr>
+<tr><td><a href="../card-recognition/scripts/played_card_corners.py">played_card_corners.py</a> · <a href="../card-recognition/scripts/hand_glyph_model.py">hand_glyph_model.py</a></td><td>出牌区与状态定位、v3 字形和大小王识别。</td></tr>
+<tr><td><a href="../android-assistant/stage_device_recognition.py">stage_device_recognition.py</a></td><td>构建时将共享识别代码和模型放入 Android 生成目录。</td></tr>
+</tbody></table>
+<p class="small">使用与构建说明见 <a href="../android-assistant/README.md">Android 助手</a>，工程进展见 <a href="项目进展.md">项目进展</a>。</p>
+</main></body></html>
