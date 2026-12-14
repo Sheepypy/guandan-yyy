@@ -4,8 +4,8 @@ from shutil import copyfile
 import sys
 
 repo, out, level_model = map(Path, sys.argv[1:])
-scripts = repo / "guandan-yolov8/scripts"
-server = repo / "guandan-nn/src"
+scripts = repo / "card-recognition/scripts"
+server = repo / "game-server/src"
 python = out / "python"
 assets = out / "assets"
 python.mkdir(parents=True, exist_ok=True)
@@ -38,7 +38,7 @@ def funcs(path, names):
     scripts / "infer_onnx.py", ("candidate_count", "preprocess", "decode")
 ), encoding="utf-8")
 (python / "recognition_rules.py").write_text(
-    "from collections import Counter\nfrom itertools import product\n"
+    "from collections import Counter\nfrom itertools import product\nfrom time import perf_counter\n"
     "from src.guandan.engine.types import DIGITAL\n"
     "from src.guandan.engine.python_rules import first_actions, straight_rank_sequences\n\n"
     + funcs(server / "api/mobile_assist.py", (

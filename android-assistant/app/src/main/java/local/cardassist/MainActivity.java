@@ -2,6 +2,11 @@ package local.cardassist;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -14,13 +19,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
-import android.view.Gravity;
-import android.view.ViewGroup;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -31,7 +36,8 @@ public final class MainActivity extends Activity {
     private EditText server;
     private TextView status;
     private TextView backendStatus;
-    private Button start;
+    /** Backend address / test button / status; only visible while the developer option is on. */
+    private LinearLayout monitorBox;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean probing = new AtomicBoolean();
     private final Runnable backendRefresh = new Runnable() {
@@ -43,73 +49,195 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        int pageColor = Color.rgb(243, 246, 241);
+        int ink = Color.rgb(23, 49, 39);
+        int muted = Color.rgb(71, 90, 82);
+        int green = Color.rgb(29, 100, 73);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        root.setPadding(pad, dp(44), pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("牌桌助手");
-        title.setTextSize(26);
-        title.setGravity(Gravity.START);
-        root.addView(title);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(dp(22), dp(21), dp(22), dp(22));
+        hero.setBackground(surface(Color.rgb(21, 61, 47), 24));
+        hero.addView(copy("牌桌助手", 29, Color.WHITE, true));
+        addSpaced(hero, copy("在《大掼蛋》对局中查看余牌和四家出牌历史。", 15,
+                Color.rgb(221, 239, 226), false), 6);
 
-        TextView help = new TextView(this);
-        help.setText("悬浮窗在手机上识别手牌并记牌，同时把截图上传到电脑后台。\n\n"
-                + "1. 电脑双击 guandan-nn 的 start-monitor.bat 启动后台；\n"
-                + "2. 手机 USB 连接电脑后，点“测试连接”会自动找到后台（Wi-Fi 同一局域网也可自动发现），无需手填地址；\n"
-                + "3. 开启悬浮窗权限并允许录屏，录屏授权弹窗里请选择「单个应用」并选中游戏；\n"
-                + "4. 返回游戏，发牌后点“开局”，轮到自己时点“记牌”。\n\n"
-                + "悬浮窗只显示记牌器（级牌、未见牌数，点击可展开明细）；后台连接状态在本页自动刷新。");
-        help.setTextSize(15);
-        help.setPadding(0, dp(14), 0, dp(14));
-        root.addView(help);
+        Button start = new Button(this);
+        start.setText("开始记牌");
+        start.setTextSize(16);
+        start.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        start.setTextColor(ink);
+        start.setAllCaps(false);
+        start.setStateListAnimator(null);
+        start.setBackground(new RippleDrawable(ColorStateList.valueOf(0x27336B52),
+                surface(Color.rgb(206, 241, 179), 14), null));
+        start.setMinHeight(dp(52));
+        start.setOnClickListener(v -> beginCapture());
+        addSpaced(hero, start, 18);
+        root.addView(hero);
 
+        status = copy("", 14, green, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        addSpaced(root, status, 0);
+        status.setVisibility(View.GONE);
+
+        LinearLayout guide = new LinearLayout(this);
+        guide.setOrientation(LinearLayout.VERTICAL);
+        guide.setPadding(dp(18), dp(16), dp(18), dp(18));
+        guide.setBackground(surface(Color.WHITE, 20));
+        guide.addView(copy("使用方法", 20, ink, true));
+        addGuideStep(guide, "1", "按提示授权",
+                "允许「显示在其他应用上层」。采集屏幕时可选「单个应用」或「整个屏幕」。在微信小程序里玩时，可以选「整个屏幕」。", ink, muted, green);
+        addGuideStep(guide, "2", "进入牌桌",
+                "等悬浮窗显示「已记录 27 张」。没有自动开局时，点悬浮窗里的「开局」。", ink, muted, green);
+        addGuideStep(guide, "3", "查看余牌和历史",
+                "点悬浮窗上的余牌数字，展开各花色的余牌。点「历史」查看各家出牌和过牌。", ink, muted, green);
+        addGuideStep(guide, "4", "操作悬浮窗",
+                "「记牌」手动识别当前桌面，适合自动更新遗漏时使用。\n"
+                        + "「暂停」暂时停止自动记牌，点「继续」恢复。\n"
+                        + "「关闭」结束记牌并关闭悬浮窗。", ink, muted, green);
+        addSpaced(root, guide, 16);
+
+        Switch autoOpening = new Switch(this);
+        autoOpening.setText("自动识别开局");
+        autoOpening.setTextSize(15);
+        autoOpening.setTextColor(ink);
+        autoOpening.setPadding(dp(18), dp(12), dp(18), dp(12));
+        autoOpening.setMinHeight(dp(52));
+        autoOpening.setBackground(surface(Color.WHITE, 16));
+        autoOpening.setChecked(prefs().getBoolean("auto_opening", true));
+        autoOpening.setOnCheckedChangeListener((view, checked) ->
+                prefs().edit().putBoolean("auto_opening", checked).apply());
+        addSpaced(root, autoOpening, 12);
+
+        LinearLayout developerSettings = new LinearLayout(this);
+        developerSettings.setOrientation(LinearLayout.VERTICAL);
+        developerSettings.setVisibility(View.GONE);
+        Button developerToggle = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        developerToggle.setText("开发设置  ▾");
+        developerToggle.setTextColor(muted);
+        developerToggle.setAllCaps(false);
+        developerToggle.setOnClickListener(v -> {
+            boolean expand = developerSettings.getVisibility() != View.VISIBLE;
+            developerSettings.setVisibility(expand ? View.VISIBLE : View.GONE);
+            developerToggle.setText(expand ? "开发设置  ▴" : "开发设置  ▾");
+        });
+        addSpaced(root, developerToggle, 6);
+        root.addView(developerSettings);
+
+        // Developer option: upload screenshots to the PC capture monitor. Off = no network use.
+        monitorBox = new LinearLayout(this);
+        monitorBox.setOrientation(LinearLayout.VERTICAL);
         TextView serverLabel = new TextView(this);
         serverLabel.setText("分析服务地址");
         serverLabel.setTextSize(14);
-        root.addView(serverLabel);
+        monitorBox.addView(serverLabel);
 
         server = new EditText(this);
         server.setSingleLine(true);
         server.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         server.setText(prefs().getString("server", "http://127.0.0.1:8013"));
-        root.addView(server);
+        monitorBox.addView(server);
 
         backendStatus = new TextView(this);
         backendStatus.setTextSize(13);
         backendStatus.setPadding(0, dp(6), 0, dp(10));
         backendStatus.setText("后台：检测中…");
-        root.addView(backendStatus);
+        monitorBox.addView(backendStatus);
 
-        LinearLayout row = new LinearLayout(this);
         Button test = new Button(this);
         test.setText("测试连接");
         test.setOnClickListener(v -> testServer());
-        row.addView(test, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        monitorBox.addView(test);
 
-        start = new Button(this);
-        start.setText("开启悬浮窗");
-        start.setOnClickListener(v -> beginCapture());
-        row.addView(start, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        root.addView(row);
-
-        CheckBox autoOpening = new CheckBox(this);
-        autoOpening.setText("自动识别开局");
-        autoOpening.setTextSize(14);
-        autoOpening.setChecked(prefs().getBoolean("auto_opening", true));
-        autoOpening.setOnCheckedChangeListener((view, checked) ->
-                prefs().edit().putBoolean("auto_opening", checked).apply());
-        root.addView(autoOpening);
-
-        status = new TextView(this);
-        status.setTextSize(14);
-        status.setPadding(0, dp(10), 0, 0);
-        root.addView(status);
+        CheckBox monitor = new CheckBox(this);
+        monitor.setText("连接电脑监控后台");
+        monitor.setTextSize(14);
+        boolean devOn = prefs().getBoolean("monitor", false);
+        monitor.setChecked(devOn);
+        monitor.setOnCheckedChangeListener((view, checked) -> {
+            prefs().edit().putBoolean("monitor", checked).apply();
+            monitorBox.setVisibility(checked ? View.VISIBLE : View.GONE);
+            if (checked) refreshBackend();
+        });
+        CheckBox developerMode = new CheckBox(this);
+        developerMode.setText("开发者模式");
+        developerMode.setChecked(prefs().getBoolean("developer_mode", false));
+        developerMode.setOnCheckedChangeListener((view, checked) ->
+                prefs().edit().putBoolean("developer_mode", checked).apply());
+        developerSettings.addView(developerMode);
+        developerSettings.addView(monitor);
+        monitorBox.setVisibility(devOn ? View.VISIBLE : View.GONE);
+        developerSettings.addView(monitorBox);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(pageColor);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            root.setPadding(dp(20) + insets.getSystemWindowInsetLeft(),
+                    dp(18) + insets.getSystemWindowInsetTop(),
+                    dp(20) + insets.getSystemWindowInsetRight(),
+                    dp(16) + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
         scroll.addView(root);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(pageColor);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         setContentView(scroll);
+        scroll.requestApplyInsets();
+    }
+
+    private GradientDrawable surface(int color, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    private TextView copy(String text, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setLineSpacing(dp(2), 1);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private void addSpaced(LinearLayout parent, View view, int gap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(gap);
+        parent.addView(view, params);
+    }
+
+    private void addGuideStep(LinearLayout guide, String number, String title, String detail,
+                              int ink, int muted, int green) {
+        LinearLayout row = new LinearLayout(this);
+        TextView index = copy(number, 13, green, true);
+        index.setGravity(android.view.Gravity.CENTER);
+        index.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        index.setBackground(surface(Color.rgb(232, 243, 228), 14));
+        row.addView(index, new LinearLayout.LayoutParams(dp(27), dp(27)));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(11), 0, 0, 0);
+        content.addView(copy(title, 15, ink, true));
+        addSpaced(content, copy(detail, 14, muted, false), 2);
+        row.addView(content, new LinearLayout.LayoutParams(0, -2, 1));
+        addSpaced(guide, row, 13);
+    }
+
+    private void showStatus(String message) {
+        status.setText(message);
+        status.setPadding(0, dp(10), 0, 0);
+        status.setVisibility(View.VISIBLE);
     }
 
     @Override protected void onResume() {
@@ -123,6 +251,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshBackend() {
+        if (monitorBox.getVisibility() != View.VISIBLE) return; // developer option off
         String overlay = CaptureService.isRunning() ? "悬浮窗运行中" : "悬浮窗未开启";
         String live = CaptureService.backend();
         if (live != null) {
@@ -155,7 +284,7 @@ public final class MainActivity extends Activity {
         prefs().edit().putString("server", address).apply();
 
         if (!Settings.canDrawOverlays(this)) {
-            status.setText("请先允许“显示在其他应用上层”，返回后再点一次。");
+            showStatus("允许「显示在其他应用上层」，返回后再点「开始记牌」。");
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
             return;
@@ -189,30 +318,36 @@ public final class MainActivity extends Activity {
         super.onActivityResult(code, result, data);
         if (code != REQUEST_CAPTURE) return;
         if (result != RESULT_OK || data == null) {
-            status.setText("未授权录屏，无法读取牌桌画面。");
+            showStatus("未授权录屏，无法读取牌桌画面。");
             return;
         }
         Intent service = new Intent(this, CaptureService.class);
         service.putExtra("result", result).putExtra("data", data);
         startForegroundService(service);
-        status.setText("悬浮窗已开启，正在返回游戏。");
+        showStatus("悬浮窗已开启，正在返回游戏。");
         moveTaskToBack(true);
     }
 
     private void testServer() {
+        if (!probing.compareAndSet(false, true)) {
+            showStatus("正在检测电脑后台，请稍候。");
+            return;
+        }
         String address = server.getText().toString().trim();
         if (!address.isEmpty()) prefs().edit().putString("server", ServerFinder.normalize(address)).apply();
-        status.setText("正在自动寻找电脑后台…");
+        showStatus("正在自动寻找电脑后台…");
         new Thread(() -> {
             String found = ServerFinder.find(prefs());
             runOnUiThread(() -> {
+                probing.set(false);
+                if (isDestroyed() || monitorBox.getVisibility() != View.VISIBLE) return;
                 if (found == null) {
-                    status.setText("未找到后台：请确认电脑已双击 guandan-nn\\start-monitor.bat，USB 线已连接；稍后会自动重试。");
+                    showStatus("未找到后台：请确认电脑已双击 game-server\\start-monitor.bat，USB 线已连接；稍后会自动重试。");
                     return;
                 }
                 prefs().edit().putString("server", found).apply();
                 server.setText(found);
-                status.setText("连接成功");
+                showStatus("连接成功");
                 refreshBackend();
             });
         }, "server-test").start();

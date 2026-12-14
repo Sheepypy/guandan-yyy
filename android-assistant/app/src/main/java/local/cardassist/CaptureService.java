@@ -1,5 +1,6 @@
 package local.cardassist;
 
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -37,8 +38,10 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Toast;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import android.widget.TextView;
@@ -56,12 +59,17 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public final class CaptureService extends Service {
     private static final int OVERLAY = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
+            1, 1, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8));
     private final ExecutorService localWorker = Executors.newSingleThreadExecutor();
     private LocalCardDetector localDetector;
     private GridLayout counterGrid;
@@ -69,7 +77,16 @@ public final class CaptureService extends Service {
     /** Last rendered unseen counts per column key, used to flash changed numbers. */
     private Map<String, Integer> prevUnseen;
     private boolean fullCounter;
+    private boolean renderedFullCounter;
+    private String renderedLevel;
+    private final BitSet highlightedCells = new BitSet();
     private JSONObject lastTracking;
+    private AlertDialog historyDialog;
+    private TextView historyText;
+    private ScrollView historyScroll;
+    private int historySeat;
+    private static final String[] HISTORY_SEATS = {"self", "right", "opposite", "left"};
+    private static final String[] HISTORY_NAMES = {"自己", "下家", "对家", "上家"};
     /** Address of the connected backend, or null while disconnected; read by the main page. */
     private static volatile String backend;
     private static volatile boolean running;
@@ -81,9 +98,10 @@ public final class CaptureService extends Service {
     private LinearLayout panel;
     private WindowManager.LayoutParams placement;
     private String game;
-    private String origin = "http://127.0.0.1:8013";
+    private volatile String origin = "http://127.0.0.1:8013";
+    private final Runnable retryBackend = this::checkBackend;
+    private boolean backendProbeRunning;
     private boolean busy;
-    private volatile boolean connected;
     private static final long FRAME_TIMEOUT_MS = 180;
     private static final long RETRY_BACKEND_MS = 8000;
     private static final long RECOVERY_TIMEOUT_MS = 600;
@@ -101,7 +119,7 @@ public final class CaptureService extends Service {
     // samples by >40 grey levels; static frames stay at 0-2.
     private static final int PIXEL_DIFF = 40;
     private static final int CHANGED_PIXEL_MIN = 4;
-    private static final int STABLE_MS = 450;    // quiet this long after a change before capturing
+    private static final int STABLE_MS = 160;    // require two quiet watchdog intervals
     private static final int HAND_EDGE_MIN = 14; // horizontal-gradient floor that means "hand strip present"
     private static final long LEAVE_AFTER_MS = 3000;
     /** Central felt band; its green fraction separates a table (>=0.18) from menus/settlement (<=0.04). */
@@ -122,8 +140,6 @@ public final class CaptureService extends Service {
     private volatile float lastGreen;
     private volatile float lastBrightness;
     private long statusHoldUntil;
-    private boolean wasHandPresent;
-    private long openingCooldownUntil;
     private Button pauseButton;
     private TextView statusView;
     private View statusDot;
@@ -131,6 +147,7 @@ public final class CaptureService extends Service {
     private static final class PendingCapture {
         final boolean newGame;
         final long clickedAt;
+        long lastTableChangeAt;
         long hideRequestedAtNs;
         boolean recovered;
         Runnable timeout;
@@ -241,15 +258,9 @@ public final class CaptureService extends Service {
 
         LinearLayout actions = new LinearLayout(this);
         button(actions, "开局", () -> { if (!busy) scan(true); });
-        button(actions, "记牌", () -> {
-            if (busy) return;
-            if (!hasLocalOpening) {
-                Toast.makeText(this, "请先开局或扫描手牌", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            scan(false);
-        });
+        button(actions, "记牌", () -> scan(false));
         pauseButton = button(actions, "暂停", this::togglePause);
+        button(actions, "历史", this::showHistory);
         button(actions, "关闭", this::stopSelf);
         panel.addView(actions);
 
@@ -305,11 +316,19 @@ public final class CaptureService extends Service {
         checkBackend();
     }
 
+    /** Developer option: upload screenshots to the PC capture monitor. Off means no network use at all. */
+    private boolean monitor() {
+        return getSharedPreferences("assistant", MODE_PRIVATE).getBoolean("monitor", false);
+    }
+
     private void checkBackend() {
+        if (panel == null || !monitor() || backendProbeRunning) return;
+        backendProbeRunning = true;
         new Thread(() -> {
             String found = ServerFinder.find(getSharedPreferences("assistant", MODE_PRIVATE));
             ui.post(() -> {
-                if (panel == null) return;
+                backendProbeRunning = false;
+                if (panel == null || !monitor()) return;
                 if (found != null) {
                     origin = found;
                     getSharedPreferences("assistant", MODE_PRIVATE).edit().putString("server", found).apply();
@@ -320,10 +339,13 @@ public final class CaptureService extends Service {
     }
 
     private void setBackend(boolean ok) {
-        connected = ok;
-        backend = ok ? origin : null;
-        ui.post(this::updateStatus);
-        if (!ok) ui.postDelayed(this::checkBackend, RETRY_BACKEND_MS);
+        ui.post(() -> {
+            if (panel == null || !monitor()) return;
+            backend = ok ? origin : null;
+            updateStatus();
+            ui.removeCallbacks(retryBackend);
+            if (!ok) ui.postDelayed(retryBackend, RETRY_BACKEND_MS);
+        });
     }
 
     static String backend() { return backend; }
@@ -410,7 +432,8 @@ public final class CaptureService extends Service {
     private void updateStatus() {
         if (statusView == null) return;
         if (SystemClock.elapsedRealtime() < statusHoldUntil) return; // keep a transient message
-        String greenText = String.format(java.util.Locale.ROOT, " %.2f", lastGreen);
+        String greenText = getSharedPreferences("assistant", MODE_PRIVATE).getBoolean("developer_mode", false)
+                ? String.format(java.util.Locale.ROOT, " %.2f", lastGreen) : "";
         String text;
         int dot;
         if (busy) {
@@ -419,9 +442,6 @@ public final class CaptureService extends Service {
         } else if (paused) {
             text = "已暂停";
             dot = DOT_PAUSED;
-        } else if (!connected) {
-            text = "后台未连接";
-            dot = DOT_ERROR;
         } else if (state == STATE_IN_GAME) {
             text = "已开局" + greenText;
             dot = DOT_IN_GAME;
@@ -439,9 +459,10 @@ public final class CaptureService extends Service {
     }
 
     private void setStatus(String text, int dotColor) {
-        if (statusView != null) statusView.setText(text);
+        if (statusView != null && !text.contentEquals(statusView.getText())) statusView.setText(text);
         if (statusDot != null && statusDot.getBackground() instanceof GradientDrawable) {
-            ((GradientDrawable) statusDot.getBackground()).setColor(dotColor);
+            GradientDrawable dot = (GradientDrawable) statusDot.getBackground();
+            if (dot.getColor().getDefaultColor() != dotColor) dot.setColor(dotColor);
         }
     }
 
@@ -450,7 +471,8 @@ public final class CaptureService extends Service {
     private void scan(boolean newGame) {
         long clickedAt = SystemClock.elapsedRealtime();
         if (busy) return;
-        if (!newGame && !hasLocalOpening) {
+        if (!newGame && !canRecordTurn()) {
+            Toast.makeText(this, "请先在牌桌开局或扫描手牌", Toast.LENGTH_SHORT).show();
             Log.w("CardCapture", "Start a game before capturing a turn");
             return;
         }
@@ -495,56 +517,104 @@ public final class CaptureService extends Service {
         try (Image frame = source.acquireLatestImage()) {
             if (frame == null) return;
             if (capture == null) {
-                if (!busy && !paused) watchdogSample(frame);
+                if (!paused && (!busy || state == STATE_IN_GAME)) watchdogSample(frame);
                 return;
             }
             // The recovery reader was attached after hiding, so it has no pre-hide frames.
             if (!capture.recovered && frame.getTimestamp() < capture.hideRequestedAtNs) return;
-            Image.Plane plane = frame.getPlanes()[0];
-            int width = frame.getWidth(), height = frame.getHeight();
-            int paddedWidth = plane.getRowStride() / plane.getPixelStride();
-            Bitmap padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888);
-            Bitmap image = padded;
-            byte[] jpeg;
-            try {
-                padded.copyPixelsFromBuffer(plane.getBuffer());
-                if (paddedWidth != width) image = Bitmap.createBitmap(padded, 0, 0, width, height);
-                if (isMostlyBlack(image)) return;
-                long frameReadyMs = SystemClock.elapsedRealtime() - capture.clickedAt;
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                if (!image.compress(Bitmap.CompressFormat.JPEG, 90, bytes)) {
-                    throw new IOException("截图编码失败");
-                }
-                jpeg = bytes.toByteArray();
-                Log.i("CardCapture", "Valid frame in " + frameReadyMs
-                        + " ms, surfaceReconnected=" + capture.recovered);
-            } finally {
-                if (image != padded) image.recycle();
-                padded.recycle();
-            }
-            finishWaiting(capture);
-            inspectLocal(jpeg, capture.newGame);
-            request(jpeg, capture.clickedAt, capture.newGame);
+            submitFrame(frame, capture, SystemClock.elapsedRealtime());
         } catch (Exception error) {
             if (capture != null) captureFailed(capture, error);
             else Log.w("CardCapture", "Unable to drain preview frame", error);
         }
     }
 
-    private void inspectLocal(byte[] jpeg, boolean opening) {
+    private boolean submitFrame(Image frame, PendingCapture capture, long frameArrivedMs) throws IOException {
+        Image.Plane plane = frame.getPlanes()[0];
+        int width = frame.getWidth(), height = frame.getHeight();
+        int paddedWidth = plane.getRowStride() / plane.getPixelStride();
+        Bitmap padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888);
+        Bitmap image = padded;
+        boolean submitted = false;
+        try {
+            padded.copyPixelsFromBuffer(plane.getBuffer());
+            if (paddedWidth != width) image = Bitmap.createBitmap(padded, 0, 0, width, height);
+            if (isMostlyBlack(image)) return false;
+            long copiedAt = SystemClock.elapsedRealtime();
+            if (pendingCapture == capture) finishWaiting(capture);
+            inspectLocal(image, capture, frameArrivedMs, copiedAt);
+            submitted = true;
+            return true;
+        } finally {
+            if (image != padded || !submitted) padded.recycle();
+            if (image != padded && !submitted) image.recycle();
+        }
+    }
+
+    private void inspectLocal(Bitmap image, PendingCapture capture, long frameArrivedMs, long copiedAt) {
+        boolean opening = capture.newGame;
+        boolean upload = monitor();
+        long queuedAt = SystemClock.elapsedRealtime();
         if (opening) { hasLocalOpening = false; prevUnseen = null; }
         localWorker.execute(() -> {
+            long jpegStartedMs = SystemClock.elapsedRealtime();
+            byte[] jpeg;
+            try {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                if (!image.compress(Bitmap.CompressFormat.JPEG, 90, bytes)) {
+                    throw new IOException("截图编码失败");
+                }
+                jpeg = bytes.toByteArray();
+            } catch (Exception error) {
+                ui.post(() -> {
+                    if (panel == null) return;
+                    if (capture.lastTableChangeAt != 0) tableDirty = true;
+                    captureFailed(capture, error);
+                });
+                return;
+            } finally {
+                image.recycle();
+            }
+            long jpegFinishedMs = SystemClock.elapsedRealtime();
+            if (upload) request(jpeg, capture.clickedAt, opening);
             long startedAt = SystemClock.elapsedRealtime();
             try {
-                if (localDetector == null) localDetector = new LocalCardDetector(getApplicationContext());
+                boolean coldStart = localDetector == null;
+                if (coldStart) localDetector = new LocalCardDetector(getApplicationContext());
+                long modelReadyAt = SystemClock.elapsedRealtime();
                 JSONObject result = new JSONObject(localDetector.capture(jpeg, opening));
                 long elapsed = SystemClock.elapsedRealtime() - startedAt;
+                long cardOnnxMs = localDetector.cardInferenceMs();
+                long ocrOnnxMs = localDetector.ocrInferenceMs();
                 ui.post(() -> {
                     busy = false;
                     if (panel == null) return;
                     JSONObject tracking = result.optJSONObject("tracking");
                     if (opening) hasLocalOpening = tracking != null && tracking.optBoolean("initialized");
-                    showLocalTracking(result, tracking, elapsed);
+                    long uiStart = SystemClock.elapsedRealtime();
+                    if (opening && !hasLocalOpening) {
+                        openingFailed("开局校验未通过");
+                    } else {
+                        showLocalTracking(result, tracking, elapsed);
+                    }
+                    long uiDone = SystemClock.elapsedRealtime();
+                    Log.i("CardTiming", "type=" + (opening ? "opening" : "turn")
+                            + " turn=" + result.optInt("turn", -1)
+                            + " frame_wait_ms=" + (frameArrivedMs - capture.clickedAt)
+                            + " frame_copy_ms=" + (copiedAt - frameArrivedMs)
+                            + " jpeg_ms=" + (jpegFinishedMs - jpegStartedMs)
+                            + " queue_ms=" + (jpegStartedMs - queuedAt)
+                            + " model_init_ms=" + (modelReadyAt - startedAt)
+                            + " cold_start=" + coldStart
+                            + " local_total_ms=" + elapsed
+                            + " card_onnx_ms=" + cardOnnxMs
+                            + " ocr_onnx_ms=" + ocrOnnxMs
+                            + " python=" + result.optJSONObject("timings_ms")
+                            + " ui_apply_ms=" + (uiDone - uiStart)
+                            + " end_to_ui_ms=" + (uiDone - capture.clickedAt)
+                            + (capture.lastTableChangeAt == 0 ? "" :
+                               " last_change_to_ui_ms=" + (uiDone - capture.lastTableChangeAt))
+                            + " surface_reconnected=" + capture.recovered);
                     if (opening) {
                         if (hasLocalOpening) {
                             state = STATE_IN_GAME;
@@ -554,13 +624,6 @@ public final class CaptureService extends Service {
                             setStatus("已记录 27 张", DOT_IN_GAME);
                             statusHoldUntil = SystemClock.elapsedRealtime() + 1500;
                             ui.postDelayed(this::updateStatus, 1500);
-                        } else {
-                            state = STATE_STANDBY;
-                            openingEdgeAt = 0;
-                            openingCooldownUntil = SystemClock.elapsedRealtime() + 5000;
-                            setStatus("未识别到牌桌", DOT_ERROR);
-                            statusHoldUntil = SystemClock.elapsedRealtime() + 1600;
-                            ui.postDelayed(this::updateStatus, 1600);
                         }
                     } else {
                         updateStatus();
@@ -570,6 +633,11 @@ public final class CaptureService extends Service {
                 Log.w("CardCapture", "Device recognition failed", error);
                 ui.post(() -> {
                     busy = false;
+                    if (panel == null) return;
+                    if (opening) {
+                        openingFailed("开局识别失败");
+                        return;
+                    }
                     setStatus("识别失败", DOT_ERROR);
                     ui.postDelayed(this::updateStatus, 1600);
                 });
@@ -606,8 +674,11 @@ public final class CaptureService extends Service {
     /** 简洁版 2×8: ♥ 大 小 A K Q J 10 / 9…2; 完整版 3×5: 大 小 A K Q / J 10 9 8 7 / 6…2. */
     private void renderCounter(JSONObject tracking) {
         lastTracking = tracking;
-        counterGrid.removeAllViews();
+        updateHistory();
         if (tracking == null) {
+            counterGrid.removeAllViews();
+            renderedLevel = null;
+            highlightedCells.clear();
             renderSeats(null);
             return;
         }
@@ -622,35 +693,64 @@ public final class CaptureService extends Service {
         current.put("wild", unseen.optInt("H" + level));
         current.put("HR", unseen.optInt("HR"));
         current.put("SB", unseen.optInt("SB"));
-        counterGrid.setColumnCount(fullCounter ? 5 : 8);
+        if (!fullCounter) {
+            for (char rank : INVENTORY_RANKS.toCharArray()) {
+                int total = 0;
+                for (char suit : "SHCD".toCharArray()) {
+                    if (suit != 'H' || !String.valueOf(rank).equals(level)) {
+                        total += unseen.optInt("" + suit + rank);
+                    }
+                }
+                current.put("rank:" + rank, total);
+            }
+        }
+        renderSeats(tracking.optJSONObject("history"));
+        boolean rebuild = !level.equals(renderedLevel) || renderedFullCounter != fullCounter;
+        if (rebuild) {
+            counterGrid.removeAllViews();
+            counterGrid.setColumnCount(fullCounter ? 5 : 8);
+            highlightedCells.clear();
+        }
         if (fullCounter) {
             String[] order = {"HR", "SB", "A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"};
             for (int i = 0; i < order.length; i++) {
-                counterGrid.addView(fullCell(i / 5, i % 5, order[i], level, unseen, current));
+                String rank = order[i];
+                boolean changed = rank.length() == 2 ? changed(current, rank) : anySuitChanged(current, rank);
+                if (rebuild || changed || highlightedCells.get(i)) {
+                    replaceCell(i, fullCell(i / 5, i % 5, rank, level, unseen, current), changed);
+                }
             }
         } else {
-            int wildCount = unseen.optInt("H" + level);
-            counterGrid.addView(inventoryCell(0, 0, "♥", wildCount, WILD_INK, true, false, changed(current, "wild")));
-            counterGrid.addView(inventoryCell(0, 1, "大", unseen.optInt("HR"), RED, false, false, changed(current, "HR")));
-            counterGrid.addView(inventoryCell(0, 2, "小", unseen.optInt("SB"), INK, false, false, changed(current, "SB")));
-            int column = 3;
-            for (char rank : INVENTORY_RANKS.toCharArray()) {
-                boolean isLevel = String.valueOf(rank).equals(level);
-                // Same split as the backend: the heart level card lives in the ♥ cell,
-                // the other three suits stay in the rank column.
-                int total = 0;
-                for (char suit : "SHCD".toCharArray()) {
-                    if (isLevel && suit == 'H') continue;
-                    total += unseen.optInt("" + suit + rank);
-                }
-                String key = "rank:" + rank;
-                current.put(key, total);
-                counterGrid.addView(inventoryCell(column / 8, column % 8, rankLabel(String.valueOf(rank)), total, INK, false, isLevel, changed(current, key)));
-                column++;
+            String[] keys = {"wild", "HR", "SB"};
+            String[] labels = {"♥", "大", "小"};
+            int[] colors = {WILD_INK, RED, INK};
+            for (int i = 0; i < keys.length; i++) {
+                updateCompactCell(i, keys[i], labels[i], colors[i], false, current, rebuild);
+            }
+            for (int i = 0; i < INVENTORY_RANKS.length(); i++) {
+                String rank = INVENTORY_RANKS.substring(i, i + 1);
+                updateCompactCell(i + keys.length, "rank:" + rank, rankLabel(rank), INK,
+                        rank.equals(level), current, rebuild);
             }
         }
         prevUnseen = current;
-        renderSeats(tracking.optJSONObject("history"));
+        renderedLevel = level;
+        renderedFullCounter = fullCounter;
+    }
+
+    private void updateCompactCell(int index, String key, String label, int color, boolean level,
+                                   Map<String, Integer> current, boolean rebuild) {
+        boolean changed = changed(current, key);
+        if (rebuild || changed || highlightedCells.get(index)) {
+            replaceCell(index, inventoryCell(index / 8, index % 8, label, current.get(key), color,
+                    index == 0, level, changed), changed);
+        }
+    }
+
+    private void replaceCell(int index, View cell, boolean highlighted) {
+        if (index < counterGrid.getChildCount()) counterGrid.removeViewAt(index);
+        counterGrid.addView(cell, index);
+        highlightedCells.set(index, highlighted);
     }
 
     private void toggleCounter() {
@@ -809,19 +909,105 @@ public final class CaptureService extends Service {
     }
 
     /** Other players' remaining cards, one column at the right: 上家 / 对家 / 下家. */
+    private void showHistory() {
+        if (historyDialog != null && historyDialog.isShowing()) return;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), 0, dp(16), 0);
+
+        LinearLayout seats = new LinearLayout(this);
+        historyScroll = new ScrollView(this);
+        historyText = new TextView(this);
+        historyText.setTextSize(16);
+        historyText.setTextColor(INK);
+        historyText.setPadding(dp(4), dp(8), dp(4), dp(8));
+        historyScroll.addView(historyText);
+
+        for (int i = 0; i < HISTORY_SEATS.length; i++) {
+            final int seat = i;
+            Button tab = new Button(this);
+            tab.setText(HISTORY_NAMES[i]);
+            tab.setTextSize(12);
+            tab.setMinWidth(0);
+            tab.setPadding(0, 0, 0, 0);
+            tab.setOnClickListener(v -> {
+                historySeat = seat;
+                updateHistory();
+                historyScroll.scrollTo(0, 0);
+            });
+            seats.addView(tab, new LinearLayout.LayoutParams(0, dp(44), 1));
+        }
+
+        content.addView(seats);
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        content.addView(historyScroll, new LinearLayout.LayoutParams(-1, Math.min(dp(216), screenHeight / 3)));
+        historyDialog = new AlertDialog.Builder(this)
+                .setTitle("本局历史")
+                .setView(content)
+                .setPositiveButton("关闭", null)
+                .create();
+        historyDialog.getWindow().setType(OVERLAY);
+        historyDialog.setOnDismissListener(dialog -> {
+            historyDialog = null;
+            historyText = null;
+            historyScroll = null;
+        });
+        updateHistory();
+        historyDialog.show();
+    }
+
+    private void updateHistory() {
+        if (historyText == null) return;
+        JSONObject history = lastTracking == null ? null : lastTracking.optJSONObject("history");
+        JSONArray events = history == null ? null : history.optJSONArray(HISTORY_SEATS[historySeat]);
+        StringBuilder lines = new StringBuilder(HISTORY_NAMES[historySeat]).append(" · 最新在前\n\n");
+        if (events == null || events.length() == 0) lines.append("暂无识别到的行动");
+        for (int i = events == null ? -1 : events.length() - 1; i >= 0; i--) {
+            JSONObject event = events.optJSONObject(i);
+            if (event == null) continue;
+            String status = event.optString("status");
+            lines.append(i + 1).append(". ");
+            if ("pass".equals(status)) {
+                lines.append("不出");
+            } else {
+                JSONArray cards = event.optJSONArray("cards");
+                if (cards == null || cards.length() == 0) lines.append("未识别");
+                for (int j = 0; cards != null && j < cards.length(); j++) {
+                    if (j > 0) lines.append(' ');
+                    lines.append(historyCardLabel(cards.optString(j, "")));
+                }
+                if ("partial".equals(status)) lines.append("（部分未识别）");
+            }
+            lines.append('\n');
+        }
+        String text = lines.toString();
+        if (!text.contentEquals(historyText.getText())) historyText.setText(text);
+    }
+
+    private static String historyCardLabel(String code) {
+        if ("HR".equals(code)) return "大王";
+        if ("SB".equals(code)) return "小王";
+        if (code.length() != 2) return "?";
+        int suit = "SHCD".indexOf(code.charAt(0));
+        return suit < 0 ? "?" : "♠♥♣♦".substring(suit, suit + 1) + rankLabel(code.substring(1));
+    }
+
     private void renderSeats(JSONObject history) {
-        seatsColumn.removeAllViews();
         String[] seats = {"left", "opposite", "right"};
         String[] names = {"上", "对", "下"};
         for (int i = 0; i < seats.length; i++) {
-            TextView row = new TextView(this);
-            row.setTextSize(9);
-            row.setTextColor(INK);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setText(names[i] + ":" + remaining(history, seats[i]));
-            row.setSingleLine(true);
-            row.setIncludeFontPadding(false);
-            seatsColumn.addView(row, new LinearLayout.LayoutParams(-1, dp(14)));
+            TextView row = (TextView) seatsColumn.getChildAt(i);
+            if (row == null) {
+                row = new TextView(this);
+                row.setTextSize(9);
+                row.setTextColor(INK);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setSingleLine(true);
+                row.setIncludeFontPadding(false);
+                seatsColumn.addView(row, new LinearLayout.LayoutParams(-1, dp(14)));
+            }
+            String text = names[i] + ":" + remaining(history, seats[i]);
+            if (!text.contentEquals(row.getText())) row.setText(text);
         }
     }
 
@@ -850,14 +1036,16 @@ public final class CaptureService extends Service {
     private void captureFailed(PendingCapture capture, Exception error) {
         finishWaiting(capture);
         busy = false;
+        if (capture.newGame) openingFailed("开局取帧失败");
         Log.w("CardCapture", "Capture failed", error);
         long elapsedMs = SystemClock.elapsedRealtime() - capture.clickedAt;
-        worker.execute(() -> reportFailure(capture.newGame ? null : game, "screenshot", elapsedMs, error));
+        if (monitor()) enqueueMonitor(
+                () -> reportFailure(capture.newGame ? null : game, "screenshot", elapsedMs, error));
     }
 
     // --- watchdog: frame-diff auto-capture ---------------------------------
 
-    /** Runs on every frame while idle; cheap, no model, no capture, no upload. */
+    /** Samples the table even during turn recognition so the next change can settle in parallel. */
     private void watchdogSample(Image frame) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastWatchdogAt < WATCHDOG_INTERVAL_MS) return;
@@ -865,14 +1053,6 @@ public final class CaptureService extends Service {
         Image.Plane plane = frame.getPlanes()[0];
         int width = frame.getWidth(), height = frame.getHeight();
         int rowStride = plane.getRowStride(), pixelStride = plane.getPixelStride();
-        int[] table = sampleBand(plane, width, height, rowStride, pixelStride,
-                TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, null);
-        int[] hand = sampleBand(plane, width, height, rowStride, pixelStride,
-                HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, null);
-        int changed = countChanged(prevTable, table, PIXEL_DIFF);
-        prevTable = table;
-        int handEdge = meanHorizontalGradient(hand, 40);
-
         // Stage 1: is this a table at all? The green felt is the decisive feature
         // (table >=0.18, menus/settlement <=0.04, desktop 0.0).
         sampleFelt(plane, width, height, rowStride, pixelStride);
@@ -880,22 +1060,33 @@ public final class CaptureService extends Service {
         boolean tableNow = green >= TABLE_GREEN_MIN;
         tablePresent = tableNow;
         if (tableNow) lastTableSeenAt = now;
-        updateStatus();
+        if (!busy) updateStatus();
 
         if (state == STATE_STANDBY) {
+            if (!tableNow) {
+                // A later table frame must establish a fresh hand baseline.
+                prevHand = null;
+                openingEdgeAt = 0;
+                return;
+            }
+            int[] hand = sampleBand(plane, width, height, rowStride, pixelStride,
+                    HAND_X0, HAND_X1, HAND_Y0, HAND_Y1, 40, 5, null);
+            int handEdge = meanHorizontalGradient(hand, 40);
             // Stage 2: on a table, wait for the hand strip to appear and settle.
             // Auto-opening can be switched off on the main page; the manual button always works.
             boolean autoOpening = getSharedPreferences("assistant", MODE_PRIVATE)
                     .getBoolean("auto_opening", true);
-            boolean handPresent = tableNow && handEdge >= HAND_EDGE_MIN;
+            boolean handPresent = handEdge >= HAND_EDGE_MIN;
             int handChanged = countChanged(prevHand, hand, PIXEL_DIFF);
             prevHand = hand;
-            if (autoOpening && handPresent && !wasHandPresent && now > openingCooldownUntil) {
+            if (!handPresent) {
+                openingEdgeAt = 0;
+            } else if (openingEdgeAt == 0) {
                 openingEdgeAt = now;
                 Log.i("CardCapture", "Hand strip appeared on table, waiting for settle (green=" + green + ")");
             }
-            wasHandPresent = handPresent;
-            if (openingEdgeAt > 0 && handPresent && handChanged < CHANGED_PIXEL_MIN
+            if (autoOpening && openingEdgeAt > 0
+                    && handChanged < CHANGED_PIXEL_MIN
                     && now - openingEdgeAt > OPENING_SETTLE_MS) {
                 openingEdgeAt = 0;
                 Log.i("CardCapture", "Opening settled, capturing");
@@ -910,17 +1101,28 @@ public final class CaptureService extends Service {
 
         // In game: leave when the felt disappears for a while (settlement/menu).
         if (!tableNow && now - lastTableSeenAt > LEAVE_AFTER_MS) {
-            leaveGame();
+            if (!busy) leaveGame();
             return;
         }
 
+        int[] table = sampleBand(plane, width, height, rowStride, pixelStride,
+                TABLE_X0, TABLE_X1, TABLE_Y0, TABLE_Y1, 32, 8, null);
+        int changed = countChanged(prevTable, table, PIXEL_DIFF);
+        prevTable = table;
         if (changed >= CHANGED_PIXEL_MIN) {
             tableDirty = true;
             tableDirtyAt = now;
-        } else if (tableDirty && changed < CHANGED_PIXEL_MIN && now - tableDirtyAt > STABLE_MS) {
-            tableDirty = false;
-            Log.i("CardCapture", "Auto-capturing settled table change (changed=" + changed + ")");
-            scan(false);
+        } else if (tableDirty && tableNow && !busy && canRecordTurn() && now - tableDirtyAt >= STABLE_MS) {
+            PendingCapture capture = new PendingCapture(false, now);
+            capture.lastTableChangeAt = tableDirtyAt;
+            busy = true;
+            updateStatus();
+            try {
+                tableDirty = !submitFrame(frame, capture, now);
+                if (tableDirty) busy = false;
+            } catch (Exception error) {
+                captureFailed(capture, error);
+            }
         }
     }
 
@@ -1013,14 +1215,31 @@ public final class CaptureService extends Service {
     }
 
     private void leaveGame() {
+        resetToStandby();
+        updateStatus();
+        Log.i("CardCapture", "Left the table, back to standby");
+    }
+
+    private boolean canRecordTurn() {
+        return state == STATE_IN_GAME && hasLocalOpening;
+    }
+
+    private void resetToStandby() {
         state = STATE_STANDBY;
+        hasLocalOpening = false;
         tableDirty = false;
         prevTable = null;
         prevHand = null;
         openingEdgeAt = 0;
-        wasHandPresent = false;
-        ui.post(this::updateStatus);
-        Log.i("CardCapture", "Left the table, back to standby");
+    }
+
+    private void openingFailed(String message) {
+        resetToStandby();
+        prevUnseen = null;
+        renderCounter(null);
+        setStatus(message, DOT_ERROR);
+        statusHoldUntil = SystemClock.elapsedRealtime() + 1600;
+        ui.postDelayed(this::updateStatus, 1600);
     }
 
     private static boolean isMostlyBlack(Bitmap image) {
@@ -1035,42 +1254,85 @@ public final class CaptureService extends Service {
         return black >= 108;
     }
 
-    private void request(byte[] body, long clickedAt, boolean opening) {
-        worker.execute(() -> {
-            if (opening) game = null;
-            String captureGame = game;
-            if (!opening && captureGame == null) return;
-            String path = "/api/mobile/captures" + (opening ? "" : "?game=" + captureGame);
-            HttpURLConnection link = null;
-            try {
-                link = (HttpURLConnection) new URL(origin + path).openConnection();
-                link.setConnectTimeout(4000);
-                link.setReadTimeout(5000);
-                link.setRequestMethod("POST");
-                link.setRequestProperty("Content-Type", "image/jpeg");
-                link.setDoOutput(true);
-                try (OutputStream out = link.getOutputStream()) { out.write(body); }
-                int code = link.getResponseCode();
-                long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
-                boolean ok = code >= 200 && code < 300;
-                JSONObject reply;
-                try (InputStream stream = ok ? link.getInputStream() : link.getErrorStream()) {
-                    if (stream == null) throw new IOException("分析服务没有返回结果");
-                    reply = new JSONObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+    private synchronized void enqueueMonitor(Runnable task) {
+        if (worker.isShutdown()) return;
+        try {
+            worker.execute(task);
+        } catch (RejectedExecutionException full) {
+            for (Runnable queued : worker.getQueue()) {
+                if (queued instanceof MonitorUpload && !((MonitorUpload) queued).opening
+                        && worker.getQueue().remove(queued)) {
+                    Log.w("CardCapture", "Dropped an older queued monitor turn");
+                    break;
                 }
-                if (!ok) throw new IOException(reply.optString("detail", "请求失败"));
-                Log.i("CardCapture", "Save acknowledged in " + elapsedMs + " ms, path=" + reply.optString("path"));
-                game = reply.optString("game");
-                setBackend(true);
-                reportTiming(reply, elapsedMs);
-            } catch (Exception error) {
-                long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
-                Log.w("CardCapture", "Monitor upload failed", error);
-                setBackend(false);
-                if (link != null) link.disconnect();
-                reportFailure(captureGame, "save", elapsedMs, error);
-            } finally { if (link != null) link.disconnect(); }
-        });
+            }
+            try {
+                worker.execute(task);
+            } catch (RejectedExecutionException stillFull) {
+                if (!worker.isShutdown()) Log.w("CardCapture", "Dropped monitor task: queue full");
+            }
+        }
+    }
+
+    private final class MonitorUpload implements Runnable {
+        final byte[] body;
+        final long clickedAt;
+        final boolean opening;
+
+        MonitorUpload(byte[] body, long clickedAt, boolean opening) {
+            this.body = body;
+            this.clickedAt = clickedAt;
+            this.opening = opening;
+        }
+
+        @Override public void run() {
+            uploadFrame(body, clickedAt, opening);
+        }
+    }
+
+    private synchronized void request(byte[] body, long clickedAt, boolean opening) {
+        if (opening) {
+            // The monitor follows the latest game; queued frames from older games are stale.
+            worker.getQueue().clear();
+        }
+        enqueueMonitor(new MonitorUpload(body, clickedAt, opening));
+    }
+
+    private void uploadFrame(byte[] body, long clickedAt, boolean opening) {
+            if (!monitor()) return;
+        if (opening) game = null;
+        String captureGame = game;
+        if (!opening && captureGame == null) return;
+        String path = "/api/mobile/captures" + (opening ? "" : "?game=" + captureGame);
+        HttpURLConnection link = null;
+        try {
+            link = (HttpURLConnection) new URL(origin + path).openConnection();
+            link.setConnectTimeout(4000);
+            link.setReadTimeout(5000);
+            link.setRequestMethod("POST");
+            link.setRequestProperty("Content-Type", "image/jpeg");
+            link.setDoOutput(true);
+            try (OutputStream out = link.getOutputStream()) { out.write(body); }
+            int code = link.getResponseCode();
+            long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
+            boolean ok = code >= 200 && code < 300;
+            JSONObject reply;
+            try (InputStream stream = ok ? link.getInputStream() : link.getErrorStream()) {
+                if (stream == null) throw new IOException("分析服务没有返回结果");
+                reply = new JSONObject(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
+            }
+            if (!ok) throw new IOException(reply.optString("detail", "请求失败"));
+            Log.i("CardCapture", "Save acknowledged in " + elapsedMs + " ms, path=" + reply.optString("path"));
+            game = reply.optString("game");
+            setBackend(true);
+            reportTiming(reply, elapsedMs);
+        } catch (Exception error) {
+            long elapsedMs = SystemClock.elapsedRealtime() - clickedAt;
+            Log.w("CardCapture", "Monitor upload failed", error);
+            setBackend(false);
+            if (link != null) link.disconnect();
+            reportFailure(captureGame, "save", elapsedMs, error);
+        } finally { if (link != null) link.disconnect(); }
     }
 
     private void reportFailure(String captureGame, String stage, long elapsedMs, Exception failure) {
@@ -1123,6 +1385,7 @@ public final class CaptureService extends Service {
         running = false;
         backend = null;
         ui.removeCallbacksAndMessages(null);
+        if (historyDialog != null) historyDialog.dismiss();
         if (panel != null && window != null) window.removeView(panel);
         panel = null;
         if (display != null) { display.release(); display = null; }
